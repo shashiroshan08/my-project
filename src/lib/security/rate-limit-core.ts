@@ -20,6 +20,8 @@ export const RATE_LIMIT_POLICIES = {
   inviteCreate: { windowSeconds: 3600, max: 10 },
   inviteJoin: { windowSeconds: 900, max: 10 },
   accountDelete: { windowSeconds: 3600, max: 5 },
+  mobileApiRead: { windowSeconds: 60, max: 120 },
+  mobileApiWrite: { windowSeconds: 60, max: 60 },
 } as const satisfies Record<string, RateLimitRule>;
 
 /**

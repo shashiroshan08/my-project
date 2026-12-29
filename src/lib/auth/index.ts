@@ -2,6 +2,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { betterAuth } from "better-auth";
+import { expo } from "@better-auth/expo";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { nextCookies } from "better-auth/next-js";
 import { getDb, schema } from "@/lib/db";
@@ -24,6 +25,7 @@ import {
 } from "@/lib/security/rate-limit";
 
 export const AUTH_COOKIE_PREFIX = "roomieflow";
+export const MOBILE_APP_SCHEME = "roomieflow://";
 
 /**
  * Seeds idempotent real onboarding notifications for newly created accounts.
@@ -81,7 +83,7 @@ function createAuthInstance() {
     appName: "RoomieFlow",
     baseURL: env.BETTER_AUTH_URL,
     secret: env.BETTER_AUTH_SECRET,
-    trustedOrigins: [env.BETTER_AUTH_URL],
+    trustedOrigins: [env.BETTER_AUTH_URL, MOBILE_APP_SCHEME],
     database: drizzleAdapter(db, {
       provider: "pg",
       schema: {
@@ -270,7 +272,7 @@ function createAuthInstance() {
         secure: isProduction,
       },
     },
-    plugins: [nextCookies()],
+    plugins: [nextCookies(), expo()],
   });
 }
 
