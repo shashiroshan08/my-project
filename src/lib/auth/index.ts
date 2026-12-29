@@ -39,7 +39,7 @@ export async function seedOnboardingNotifications(userId: string): Promise<void>
       userId,
       type: "SYSTEM" as const,
       title: "Welcome to RoomieFlow",
-      body: "Your account is live and secured with Neon PostgreSQL sessions. Explore your dashboard or customize your profile.",
+      body: "Your account is live and protected with encrypted sessions. Explore your dashboard or customize your profile.",
       dedupeKey: "onboarding-welcome",
       createdAt: now,
     },

@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useDialogAccessibility } from "@/lib/hooks/use-dialog-accessibility";
 import {
   AlertCircle,
   ArrowRight,
@@ -22,6 +23,7 @@ import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Input, Label, Select } from "@/components/ui/input";
 import { LinkPendingArrow } from "@/components/ui/link-pending-indicator";
+import { formatOrdinalDay } from "@/lib/bills/dates";
 import {
   createRoomAction,
   joinRoomByInviteAction,
@@ -59,8 +61,53 @@ export function RoomsHub({ rooms, activeRoomId, authConfigured }: RoomsHubProps)
   // Join form state
   const [inviteCode, setInviteCode] = useState("");
   const [joinError, setJoinError] = useState<string | null>(null);
+  const [activatingRoomId, setActivatingRoomId] = useState<string | null>(null);
 
   const [isPending, startTransition] = useTransition();
+
+  const resetCreateForm = () => {
+    setName("");
+    setType("3BHK Apartment");
+    setCity("Bengaluru");
+    setNeighborhood("");
+    setRentCycleDay("5");
+    setBudgetRupees("60000");
+    setCreateErrors({});
+    setCreateFormError(null);
+  };
+
+  const openCreateModal = () => {
+    resetCreateForm();
+    setCreateOpen(true);
+  };
+
+  const closeCreateModal = () => {
+    setCreateOpen(false);
+    resetCreateForm();
+  };
+
+  const openJoinModal = () => {
+    setInviteCode("");
+    setJoinError(null);
+    setJoinOpen(true);
+  };
+
+  const closeJoinModal = () => {
+    setJoinOpen(false);
+    setInviteCode("");
+    setJoinError(null);
+  };
+
+  const createDialogRef = useDialogAccessibility<HTMLDivElement>({
+    open: createOpen,
+    onClose: closeCreateModal,
+    busy: isPending,
+  });
+  const joinDialogRef = useDialogAccessibility<HTMLDivElement>({
+    open: joinOpen,
+    onClose: closeJoinModal,
+    busy: isPending,
+  });
 
   const handleCreate = (event: React.FormEvent) => {
     event.preventDefault();
@@ -115,12 +162,17 @@ export function RoomsHub({ rooms, activeRoomId, authConfigured }: RoomsHubProps)
 
   const handleSetActive = (roomId: string) => {
     setFeedback(null);
+    setActivatingRoomId(roomId);
     startTransition(async () => {
-      const result = await setActiveRoomAction(roomId);
-      setFeedback({
-        tone: result.ok ? "success" : "error",
-        text: result.message,
-      });
+      try {
+        const result = await setActiveRoomAction(roomId);
+        setFeedback({
+          tone: result.ok ? "success" : "error",
+          text: result.message,
+        });
+      } finally {
+        setActivatingRoomId(null);
+      }
     });
   };
 
@@ -198,11 +250,11 @@ export function RoomsHub({ rooms, activeRoomId, authConfigured }: RoomsHubProps)
           action={
             authConfigured ? (
               <>
-                <Button size="sm" onClick={() => setCreateOpen(true)}>
+                <Button size="sm" onClick={openCreateModal}>
                   <Plus className="h-4 w-4" />
                   Create Flat
                 </Button>
-                <Button variant="outline" size="sm" onClick={() => setJoinOpen(true)}>
+                <Button variant="outline" size="sm" onClick={openJoinModal}>
                   <UserPlus className="h-4 w-4" />
                   Join with Invite Code
                 </Button>
@@ -273,14 +325,17 @@ export function RoomsHub({ rooms, activeRoomId, authConfigured }: RoomsHubProps)
                   </div>
 
                   <p className="text-[11px] text-ink-500">
-                    Rent cycle day: <strong className="text-navy-900">{room.rentCycleDay}th</strong>{" "}
+                    Rent cycle day:{" "}
+                    <strong className="text-navy-900">
+                      {formatOrdinalDay(room.rentCycleDay)}
+                    </strong>{" "}
                     of each month
                   </p>
 
                   <div className="flex items-center gap-2 pt-1">
                     <Link
                       href={`/rooms/${encodeURIComponent(room.id)}`}
-                      className="inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-xl bg-navy-900 px-3 text-xs font-semibold text-white transition-colors hover:bg-navy-800"
+                      className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl bg-navy-900 px-3 text-xs font-semibold text-white transition-colors hover:bg-navy-800"
                     >
                       Manage Room
                       <LinkPendingArrow>
@@ -291,11 +346,15 @@ export function RoomsHub({ rooms, activeRoomId, authConfigured }: RoomsHubProps)
                       <Button
                         variant="outline"
                         size="sm"
-                        className="h-9"
-                        disabled={isPending}
+                        className="h-10"
+                        disabled={activatingRoomId === room.id}
                         onClick={() => handleSetActive(room.id)}
                       >
-                        Set Active
+                        {activatingRoomId === room.id ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          "Set Active"
+                        )}
                       </Button>
                     )}
                   </div>
@@ -311,14 +370,18 @@ export function RoomsHub({ rooms, activeRoomId, authConfigured }: RoomsHubProps)
         <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4">
           <div
             className="fixed inset-0 bg-navy-950/60 backdrop-blur-[2px]"
-            onClick={() => setCreateOpen(false)}
+            onClick={() => {
+              if (!isPending) closeCreateModal();
+            }}
             aria-hidden="true"
           />
           <div
+            ref={createDialogRef}
             role="dialog"
             aria-modal="true"
             aria-labelledby="create-room-title"
-            className="relative z-10 w-full max-w-lg rounded-t-3xl border border-border bg-white p-5 shadow-2xl sm:rounded-3xl sm:p-6"
+            tabIndex={-1}
+            className="relative z-10 max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-t-3xl border border-border bg-white p-5 shadow-2xl sm:rounded-3xl sm:p-6"
           >
             <div className="flex items-center justify-between border-b border-border pb-4">
               <div>
@@ -331,9 +394,11 @@ export function RoomsHub({ rooms, activeRoomId, authConfigured }: RoomsHubProps)
               </div>
               <button
                 type="button"
-                onClick={() => setCreateOpen(false)}
+                onClick={() => {
+                  if (!isPending) closeCreateModal();
+                }}
                 aria-label="Close modal"
-                className="flex h-8 w-8 items-center justify-center rounded-xl text-ink-500 hover:bg-surface-subtle"
+                className="flex h-10 w-10 items-center justify-center rounded-xl text-ink-500 hover:bg-surface-subtle"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -443,7 +508,8 @@ export function RoomsHub({ rooms, activeRoomId, authConfigured }: RoomsHubProps)
                 <Button
                   variant="outline"
                   className="flex-1"
-                  onClick={() => setCreateOpen(false)}
+                  disabled={isPending}
+                  onClick={closeCreateModal}
                 >
                   Cancel
                 </Button>
@@ -471,14 +537,18 @@ export function RoomsHub({ rooms, activeRoomId, authConfigured }: RoomsHubProps)
         <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4">
           <div
             className="fixed inset-0 bg-navy-950/60 backdrop-blur-[2px]"
-            onClick={() => setJoinOpen(false)}
+            onClick={() => {
+              if (!isPending) closeJoinModal();
+            }}
             aria-hidden="true"
           />
           <div
+            ref={joinDialogRef}
             role="dialog"
             aria-modal="true"
             aria-labelledby="join-room-title"
-            className="relative z-10 w-full max-w-md rounded-t-3xl border border-border bg-white p-5 shadow-2xl sm:rounded-3xl sm:p-6"
+            tabIndex={-1}
+            className="relative z-10 max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-t-3xl border border-border bg-white p-5 shadow-2xl sm:rounded-3xl sm:p-6"
           >
             <div className="flex items-center justify-between border-b border-border pb-4">
               <div>
@@ -491,9 +561,11 @@ export function RoomsHub({ rooms, activeRoomId, authConfigured }: RoomsHubProps)
               </div>
               <button
                 type="button"
-                onClick={() => setJoinOpen(false)}
+                onClick={() => {
+                  if (!isPending) closeJoinModal();
+                }}
                 aria-label="Close modal"
-                className="flex h-8 w-8 items-center justify-center rounded-xl text-ink-500 hover:bg-surface-subtle"
+                className="flex h-10 w-10 items-center justify-center rounded-xl text-ink-500 hover:bg-surface-subtle"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -526,7 +598,8 @@ export function RoomsHub({ rooms, activeRoomId, authConfigured }: RoomsHubProps)
                 <Button
                   variant="outline"
                   className="flex-1"
-                  onClick={() => setJoinOpen(false)}
+                  disabled={isPending}
+                  onClick={closeJoinModal}
                 >
                   Cancel
                 </Button>

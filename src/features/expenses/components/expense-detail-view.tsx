@@ -21,6 +21,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { ExpenseFormModal } from "@/features/expenses/components/expense-form-modal";
 import { deleteExpenseAction } from "@/features/expenses/actions";
+import { useDialogAccessibility } from "@/lib/hooks/use-dialog-accessibility";
 import type { ExpenseDetailDTO } from "@/lib/dal/expenses";
 import { EXPENSE_CATEGORY_META } from "@/lib/expenses/categories";
 import { formatINR } from "@/lib/money";
@@ -42,6 +43,11 @@ export function ExpenseDetailView({ expense }: { expense: ExpenseDetailDTO }) {
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
+  const deleteDialogRef = useDialogAccessibility<HTMLDivElement>({
+    open: deleteOpen,
+    onClose: () => setDeleteOpen(false),
+    busy: isPending,
+  });
 
   const meta = EXPENSE_CATEGORY_META[expense.category];
 
@@ -165,7 +171,7 @@ export function ExpenseDetailView({ expense }: { expense: ExpenseDetailDTO }) {
             <div>
               <CardTitle>Split Breakdown ({expense.splits.length})</CardTitle>
               <CardDescription>
-                Exact integer-paise shares stored in Neon PostgreSQL
+                Exact integer-paise shares saved in your room ledger
               </CardDescription>
             </div>
           </CardHeader>
@@ -315,15 +321,20 @@ export function ExpenseDetailView({ expense }: { expense: ExpenseDetailDTO }) {
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div
             className="fixed inset-0 bg-navy-950/60 backdrop-blur-[2px]"
-            onClick={() => setDeleteOpen(false)}
+            onClick={() => {
+              if (!isPending) setDeleteOpen(false);
+            }}
             aria-hidden="true"
           />
           <div
+            ref={deleteDialogRef}
             role="dialog"
             aria-modal="true"
-            className="relative z-10 w-full max-w-sm rounded-3xl border border-border bg-white p-6 shadow-2xl"
+            aria-labelledby="delete-expense-title"
+            tabIndex={-1}
+            className="relative z-10 max-h-[90dvh] w-full max-w-sm overflow-y-auto rounded-3xl border border-border bg-white p-6 shadow-2xl"
           >
-            <h3 className="text-lg font-extrabold text-navy-900">Delete expense?</h3>
+            <h3 id="delete-expense-title" className="text-lg font-extrabold text-navy-900">Delete expense?</h3>
             <p className="mt-2 text-xs leading-relaxed text-ink-500">
               &ldquo;{expense.title}&rdquo; ({formatINR(expense.amountPaise)}) will be removed
               from active balances while preserving the audit trail in Recent Activity.

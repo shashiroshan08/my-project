@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -29,6 +29,7 @@ import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { LinkPendingIndicator } from "@/components/ui/link-pending-indicator";
 import { authClient } from "@/lib/auth/client";
+import { useDialogAccessibility } from "@/lib/hooks/use-dialog-accessibility";
 
 const LazyExpenseFormModal = dynamic(
   () =>
@@ -41,7 +42,6 @@ import { setActiveRoomAction } from "@/features/rooms/actions";
 import type { ExpenseMemberOptionDTO } from "@/lib/dal/expenses";
 import type { UserProfileDTO } from "@/lib/dal/profile";
 import type { UserRoomSummaryDTO } from "@/lib/dal/rooms";
-import { getCurrentUser } from "@/lib/mock-data";
 import { cn } from "@/lib/utils";
 
 interface NavItem {
@@ -103,8 +103,36 @@ export function AppShell({
   >({});
   const [signingOut, setSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState<string | null>(null);
+  const [addExpenseError, setAddExpenseError] = useState<string | null>(null);
   const [resendingVerify, setResendingVerify] = useState(false);
   const [verifyNotice, setVerifyNotice] = useState<string | null>(null);
+  const roomDropdownRef = useRef<HTMLDivElement | null>(null);
+
+  const mobileDrawerRef = useDialogAccessibility<HTMLElement>({
+    open: mobileMenuOpen,
+    onClose: () => setMobileMenuOpen(false),
+  });
+
+  useEffect(() => {
+    if (!roomDropdownOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setRoomDropdownOpen(false);
+    };
+    const onPointerDown = (e: MouseEvent) => {
+      if (
+        roomDropdownRef.current &&
+        !roomDropdownRef.current.contains(e.target as Node)
+      ) {
+        setRoomDropdownOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("mousedown", onPointerDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("mousedown", onPointerDown);
+    };
+  }, [roomDropdownOpen]);
 
   const handleResendVerification = async () => {
     if (!currentUser?.email || resendingVerify) return;
@@ -127,16 +155,19 @@ export function AppShell({
     }
   };
 
-  const fallbackUser = getCurrentUser();
-  const displayName = currentUser?.name ?? fallbackUser.name;
-  const displaySub = currentUser?.upiId || currentUser?.email || fallbackUser.upiId;
+  const displayName =
+    currentUser?.name ?? (authConfigured ? "Account unavailable" : "Setup required");
+  const displaySub =
+    currentUser?.upiId ||
+    currentUser?.email ||
+    (authConfigured ? "Profile not loaded" : "Configure database");
   const activeRoom = rooms.find((room) => room.id === activeRoomId) ?? rooms[0] ?? null;
   const unreadCount = unreadNotificationCount;
   const activeRoomMembers = activeRoom ? membersByRoom[activeRoom.id] ?? [] : [];
 
   const handleOpenAddExpense = async () => {
     if (!activeRoom || loadingMembers) return;
-    setSignOutError(null);
+    setAddExpenseError(null);
 
     // Always refresh active room members on open so newly joined/removed/renamed roommates stay current
     setLoadingMembers(true);
@@ -146,18 +177,18 @@ export function AppShell({
         { cache: "no-store" }
       );
       if (!res.ok) {
-        setSignOutError("Could not load room members for this expense. Please try again.");
+        setAddExpenseError("Could not load room members for this expense. Please try again.");
         return;
       }
       const data = (await res.json()) as { members?: ExpenseMemberOptionDTO[] };
       if (!data.members || data.members.length === 0) {
-        setSignOutError("No active members found for this room.");
+        setAddExpenseError("No active members found for this room.");
         return;
       }
       setMembersByRoom((prev) => ({ ...prev, [activeRoom.id]: data.members! }));
       setExpenseOpen(true);
     } catch {
-      setSignOutError("Network error while loading room members.");
+      setAddExpenseError("Network error while loading room members.");
     } finally {
       setLoadingMembers(false);
     }
@@ -175,7 +206,12 @@ export function AppShell({
   };
 
   const isActive = (href: string) => {
-    if (href === "/expenses") return pathname === "/expenses";
+    if (href === "/expenses") {
+      return (
+        pathname === "/expenses" ||
+        (pathname.startsWith("/expenses/") && !pathname.startsWith("/expenses/balances"))
+      );
+    }
     return pathname === href || pathname.startsWith(`${href}/`);
   };
 
@@ -200,7 +236,7 @@ export function AppShell({
 
   const renderNavSection = (title: string, items: NavItem[], onNavigate?: () => void) => (
     <div>
-      <p className="mb-2 px-3 text-[10px] font-bold uppercase tracking-widest text-sky-soft-300/55">
+      <p className="mb-2 px-3 text-[10px] font-bold uppercase tracking-widest text-sky-soft-200/85">
         {title}
       </p>
       <div className="space-y-1">
@@ -210,6 +246,7 @@ export function AppShell({
             <Link
               key={item.href}
               href={item.href}
+              aria-current={active ? "page" : undefined}
               onClick={onNavigate}
               className={cn(
                 "group flex items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-sm font-semibold transition-all",
@@ -261,9 +298,11 @@ export function AppShell({
         </div>
 
         {/* Room Switcher */}
-        <div className="relative px-3.5 pt-4">
+        <div ref={roomDropdownRef} className="relative px-3.5 pt-4">
           <button
             type="button"
+            aria-expanded={roomDropdownOpen}
+            aria-haspopup="menu"
             onClick={() => setRoomDropdownOpen((prev) => !prev)}
             className="flex w-full items-center justify-between gap-2 rounded-xl border border-navy-700 bg-navy-800/90 px-3 py-2.5 text-left transition-colors hover:border-royal-500/60"
           >
@@ -338,6 +377,7 @@ export function AppShell({
             >
               <Avatar
                 name={displayName}
+                src={currentUser?.image ?? null}
                 size="sm"
                 colorClass="bg-royal-600 text-white ring-navy-800"
               />
@@ -370,7 +410,14 @@ export function AppShell({
             onClick={() => setMobileMenuOpen(false)}
             aria-hidden="true"
           />
-          <aside className="relative z-10 flex h-full w-72 max-w-[85vw] flex-col bg-navy-900 shadow-2xl">
+          <aside
+            ref={mobileDrawerRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Navigation menu"
+            tabIndex={-1}
+            className="relative z-10 flex h-full w-72 max-w-[85vw] flex-col bg-navy-900 shadow-2xl"
+          >
             <div className="flex h-16 items-center justify-between border-b border-navy-800 px-4">
               <RoomieFlowLogo variant="light" size="md" />
               <button
@@ -383,7 +430,7 @@ export function AppShell({
               </button>
             </div>
             <div className="border-b border-navy-800/80 px-3.5 py-3">
-              <p className="mb-1.5 text-[10px] font-bold uppercase tracking-widest text-sky-soft-300/60">
+              <p className="mb-1.5 text-[10px] font-bold uppercase tracking-widest text-sky-soft-200/85">
                 Active Flat
               </p>
               {rooms.length === 0 ? (
@@ -425,9 +472,15 @@ export function AppShell({
                 setMobileMenuOpen(false)
               )}
             </nav>
-            <div className="space-y-3 border-t border-navy-800 p-4 text-xs text-sky-soft-300/70">
+            <div className="space-y-3 border-t border-navy-800 p-4 text-xs text-sky-soft-200/85">
               <p>
-                Signed in as <span className="font-bold text-white">{displayName}</span>
+                {currentUser ? (
+                  <>
+                    Signed in as <span className="font-bold text-white">{displayName}</span>
+                  </>
+                ) : (
+                  <span className="font-semibold text-white">{displayName}</span>
+                )}
               </p>
               {authConfigured && currentUser && (
                 <Button
@@ -459,9 +512,9 @@ export function AppShell({
             >
               <Menu className="h-5 w-5" />
             </button>
-            <div className="lg:hidden">
+            <Link href="/dashboard" className="lg:hidden" aria-label="Go to Dashboard">
               <RoomieFlowLogo variant="dark" size="sm" />
-            </div>
+            </Link>
             <div className="hidden items-center gap-2 lg:flex">
               {activeRoom ? (
                 <Link
@@ -479,13 +532,9 @@ export function AppShell({
                   No active flat · Set up
                 </Link>
               )}
-              {currentUser ? (
-                <span className="rounded-full bg-success-50 px-2.5 py-1 text-[11px] font-semibold text-success-600">
-                  Signed in
-                </span>
-              ) : (
-                <span className="rounded-full bg-warning-50 px-2.5 py-1 text-[11px] font-semibold text-warning-600">
-                  DB Setup Pending
+              {!currentUser && (
+                <span className="rounded-full bg-warning-50 px-2.5 py-1 text-[11px] font-semibold text-warning-700">
+                  {authConfigured ? "Account unavailable" : "Setup Pending"}
                 </span>
               )}
             </div>
@@ -502,18 +551,26 @@ export function AppShell({
 
             <Link
               href="/notifications"
-              aria-label="Notifications"
+              aria-label={
+                unreadCount > 0
+                  ? `Notifications (${unreadCount} unread)`
+                  : "Notifications"
+              }
               className="relative flex h-9 w-9 items-center justify-center rounded-xl border border-border bg-white text-ink-700 transition-colors hover:bg-surface-muted hover:text-navy-900"
             >
               <Bell className="h-4 w-4" />
               {unreadCount > 0 && (
-                <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-royal-700 ring-2 ring-white" />
+                <span
+                  aria-hidden="true"
+                  className="absolute right-2 top-2 h-2 w-2 rounded-full bg-royal-700 ring-2 ring-white"
+                />
               )}
             </Link>
 
             <Button
               size="sm"
               className="h-9 px-3 sm:px-3.5"
+              title={!activeRoom ? "Create or join a flat first to add expenses" : undefined}
               disabled={!activeRoom || loadingMembers}
               onClick={() => void handleOpenAddExpense()}
             >
@@ -530,12 +587,23 @@ export function AppShell({
 
         {/* Page Body */}
         <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 pb-24 sm:px-6 lg:px-8 lg:pb-10">
-          {signOutError && (
+          {(signOutError || addExpenseError) && (
             <div
               role="alert"
-              className="mb-5 rounded-2xl border border-danger-100 bg-danger-50 px-4 py-3 text-xs font-medium text-danger-600"
+              className="mb-5 flex items-center justify-between gap-3 rounded-2xl border border-danger-100 bg-danger-50 px-4 py-3 text-xs font-medium text-danger-700"
             >
-              {signOutError}
+              <span>{signOutError ?? addExpenseError}</span>
+              <button
+                type="button"
+                aria-label="Dismiss error"
+                onClick={() => {
+                  setSignOutError(null);
+                  setAddExpenseError(null);
+                }}
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-danger-700 hover:bg-danger-100"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
             </div>
           )}
           {authConfigured && currentUser && !currentUser.emailVerified && (
@@ -565,15 +633,11 @@ export function AppShell({
           )}
           {!authConfigured && (
             <div className="mb-5 flex items-start gap-2.5 rounded-2xl border border-warning-100 bg-warning-50 px-4 py-3 text-xs text-amber-900">
-              <Info className="mt-0.5 h-4 w-4 shrink-0 text-warning-600" />
+              <Info className="mt-0.5 h-4 w-4 shrink-0 text-warning-700" />
               <span>
-                <strong>Configure Neon PostgreSQL to activate live auth &amp; profiles:</strong>{" "}
-                Copy <code className="font-mono font-semibold">.env.example</code> to{" "}
-                <code className="font-mono font-semibold">.env.local</code>, add your{" "}
-                <code className="font-mono font-semibold">DATABASE_URL</code> and{" "}
-                <code className="font-mono font-semibold">BETTER_AUTH_SECRET</code>, run{" "}
-                <code className="font-mono font-semibold">npm run db:push</code>, and restart{" "}
-                <code className="font-mono font-semibold">npm run dev</code>.
+                <strong>Database setup required to activate live auth &amp; profiles:</strong>{" "}
+                Configure your environment variables and initialize the database schema, then
+                restart the server.
               </span>
             </div>
           )}
@@ -592,6 +656,7 @@ export function AppShell({
             <Link
               key={item.href}
               href={item.href}
+              aria-current={active ? "page" : undefined}
               className={cn(
                 "flex flex-col items-center justify-center gap-1 py-2.5 text-[11px] font-semibold transition-colors",
                 active ? "text-royal-700" : "text-ink-500"
@@ -604,10 +669,12 @@ export function AppShell({
         })}
         <button
           type="button"
+          aria-expanded={mobileMenuOpen}
+          aria-label="More navigation options"
           onClick={() => setMobileMenuOpen(true)}
           className="flex flex-col items-center justify-center gap-1 py-2.5 text-[11px] font-semibold text-ink-500"
         >
-          <Sparkles className="h-5 w-5 text-royal-600" />
+          <Menu className="h-5 w-5 text-ink-600" />
           <span>More</span>
         </button>
       </nav>

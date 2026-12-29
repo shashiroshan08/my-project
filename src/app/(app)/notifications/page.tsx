@@ -2,6 +2,7 @@ import { NotificationsView } from "@/features/notifications/components/notificat
 import { requireSession } from "@/lib/dal/auth";
 import {
   getNotificationsPageForCurrentUser,
+  getUnreadNotificationCount,
   NOTIFICATIONS_PAGE_SIZE,
 } from "@/lib/dal/notifications";
 import { isAuthConfigured } from "@/lib/env";
@@ -15,14 +16,18 @@ export default async function NotificationsPage() {
     await requireSession();
   }
 
-  const page = authConfigured
-    ? await getNotificationsPageForCurrentUser(NOTIFICATIONS_PAGE_SIZE, 0)
-    : { items: [], totalCount: 0, hasMore: false };
+  const [page, unreadTotal] = authConfigured
+    ? await Promise.all([
+        getNotificationsPageForCurrentUser(NOTIFICATIONS_PAGE_SIZE, 0),
+        getUnreadNotificationCount(),
+      ])
+    : [{ items: [], totalCount: 0, hasMore: false }, 0];
 
   return (
     <NotificationsView
       initialNotifications={page.items}
       initialTotalCount={page.totalCount}
+      initialUnreadCount={unreadTotal}
       initialHasMore={page.hasMore}
       authConfigured={authConfigured}
     />

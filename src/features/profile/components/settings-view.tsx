@@ -267,6 +267,11 @@ function SettingsWorkspace({
   const [liveDeletionStatus, setLiveDeletionStatus] =
     useState<AccountDeletionBlockerStatus | null>(deletionStatus);
   const [loadingDeletionStatus, setLoadingDeletionStatus] = useState(false);
+  const [deletionStatusError, setDeletionStatusError] = useState<string | null>(null);
+  const [pendingRevokeSession, setPendingRevokeSession] = useState<{
+    id: string;
+    label: string;
+  } | null>(null);
   const deletionFetchStartedRef = useRef(Boolean(deletionStatus));
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteConfirmText, setDeleteConfirmText] = useState("");
@@ -274,20 +279,28 @@ function SettingsWorkspace({
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
-  const loadDeletionStatusIfNeeded = () => {
-    if (deletionFetchStartedRef.current || liveDeletionStatus !== null) return;
+  const loadDeletionStatusIfNeeded = (force = false) => {
+    if (!force && (deletionFetchStartedRef.current || liveDeletionStatus !== null)) return;
     deletionFetchStartedRef.current = true;
+    setDeletionStatusError(null);
     setLoadingDeletionStatus(true);
     void getDeletionStatusAction()
       .then((res) => {
         if (res.ok && res.status) {
           setLiveDeletionStatus(res.status);
+          setDeletionStatusError(null);
         } else {
           deletionFetchStartedRef.current = false;
+          setDeletionStatusError(
+            "Could not verify room ownership and balance status. Retry before deleting your account."
+          );
         }
       })
       .catch(() => {
         deletionFetchStartedRef.current = false;
+        setDeletionStatusError(
+          "Network error while checking account deletion status. Please retry."
+        );
       })
       .finally(() => {
         setLoadingDeletionStatus(false);
@@ -296,16 +309,19 @@ function SettingsWorkspace({
 
   // Escape key closes modals
   useEffect(() => {
-    if (!deleteOpen && !revokeOthersConfirmOpen) return;
+    if (!deleteOpen && !revokeOthersConfirmOpen && !pendingRevokeSession) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         if (!deleting) setDeleteOpen(false);
-        setRevokeOthersConfirmOpen(false);
+        if (!sessionBusyId) {
+          setRevokeOthersConfirmOpen(false);
+          setPendingRevokeSession(null);
+        }
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [deleteOpen, revokeOthersConfirmOpen, deleting]);
+  }, [deleteOpen, revokeOthersConfirmOpen, pendingRevokeSession, deleting, sessionBusyId]);
 
   const selectSection = (nextSection: SettingsSectionId) => {
     if (nextSection === activeSection) return;
@@ -1145,7 +1161,7 @@ function SettingsWorkspace({
                               variant="danger"
                               size="sm"
                               disabled={Boolean(sessionBusyId)}
-                              onClick={() => void handleRevokeSession(s.id)}
+                              onClick={() => setPendingRevokeSession({ id: s.id, label })}
                             >
                               {sessionBusyId === s.id ? (
                                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -1518,6 +1534,22 @@ function SettingsWorkspace({
                       <Loader2 className="h-4 w-4 animate-spin text-royal-700" />
                       Checking room ownership and balance status...
                     </div>
+                  ) : deletionStatusError ? (
+                    <div
+                      role="alert"
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-danger-100 bg-danger-50 p-3.5 text-xs font-medium text-danger-700"
+                    >
+                      <span>{deletionStatusError}</span>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="h-8 bg-white"
+                        onClick={() => loadDeletionStatusIfNeeded(true)}
+                      >
+                        Retry
+                      </Button>
+                    </div>
                   ) : liveDeletionStatus && !liveDeletionStatus.canDelete ? (
                     <div className="space-y-1.5 rounded-xl border border-warning-100 bg-warning-50 p-3.5 text-xs text-amber-900">
                       <p className="font-semibold">
@@ -1553,6 +1585,7 @@ function SettingsWorkspace({
                     className="border-danger-100 text-danger-600 hover:bg-danger-50"
                     disabled={
                       loadingDeletionStatus ||
+                      Boolean(deletionStatusError) ||
                       Boolean(liveDeletionStatus && !liveDeletionStatus.canDelete)
                     }
                     onClick={() => {
@@ -1572,6 +1605,51 @@ function SettingsWorkspace({
         </div>
       </div>
 
+      {/* Confirm Revoke Single Session Modal */}
+      {pendingRevokeSession && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="revoke-single-session-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-navy-950/60 p-4 backdrop-blur-xs"
+        >
+          <Card className="max-h-[90dvh] w-full max-w-md overflow-y-auto shadow-[var(--shadow-elevated)]">
+            <CardHeader>
+              <div>
+                <CardTitle id="revoke-single-session-title">
+                  Sign out this device?
+                </CardTitle>
+                <CardDescription>
+                  Revokes the active session for <strong>{pendingRevokeSession.label}</strong>.
+                </CardDescription>
+              </div>
+            </CardHeader>
+            <CardContent className="flex justify-end gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={Boolean(sessionBusyId)}
+                onClick={() => setPendingRevokeSession(null)}
+              >
+                Cancel
+              </Button>
+              <Button
+                variant="danger"
+                size="sm"
+                disabled={Boolean(sessionBusyId)}
+                onClick={() => {
+                  const targetId = pendingRevokeSession.id;
+                  setPendingRevokeSession(null);
+                  void handleRevokeSession(targetId);
+                }}
+              >
+                Sign out device
+              </Button>
+            </CardContent>
+          </Card>
+        </div>
+      )}
+
       {/* Confirm Revoke Other Sessions Modal */}
       {revokeOthersConfirmOpen && (
         <div
@@ -1580,7 +1658,7 @@ function SettingsWorkspace({
           aria-labelledby="revoke-sessions-title"
           className="fixed inset-0 z-50 flex items-center justify-center bg-navy-950/60 p-4 backdrop-blur-xs"
         >
-          <Card className="w-full max-w-md shadow-[var(--shadow-elevated)]">
+          <Card className="max-h-[90dvh] w-full max-w-md overflow-y-auto shadow-[var(--shadow-elevated)]">
             <CardHeader>
               <div>
                 <CardTitle id="revoke-sessions-title">Sign out all other devices?</CardTitle>
@@ -1624,7 +1702,7 @@ function SettingsWorkspace({
           aria-labelledby="delete-account-title"
           className="fixed inset-0 z-50 flex items-center justify-center bg-navy-950/60 p-4 backdrop-blur-xs"
         >
-          <Card className="w-full max-w-md shadow-[var(--shadow-elevated)]">
+          <Card className="max-h-[90dvh] w-full max-w-md overflow-y-auto shadow-[var(--shadow-elevated)]">
             <CardHeader>
               <div>
                 <CardTitle id="delete-account-title" className="text-danger-600">

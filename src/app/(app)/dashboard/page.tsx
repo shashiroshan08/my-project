@@ -52,7 +52,8 @@ export default async function DashboardPage() {
     : [null, [], null];
 
   const greetingName = profile?.firstName ?? "there";
-  const activeRoom = rooms.find((r) => r.id === activeRoomId) ?? null;
+  // Match AppShell active-room fallback so sidebar and Dashboard never contradict each other
+  const activeRoom = rooms.find((r) => r.id === activeRoomId) ?? rooms[0] ?? null;
 
   if (!authConfigured || !activeRoom) {
     return (
@@ -198,6 +199,7 @@ export default async function DashboardPage() {
                   <ProgressBar
                     value={spentThisMonthPaise}
                     max={activeRoom.monthlyBudgetPaise}
+                    label="Monthly shared spending budget progress"
                     className="h-1.5"
                   />
                   <span className="shrink-0 text-[11px] font-bold text-royal-700 tabular-nums">
@@ -271,7 +273,7 @@ export default async function DashboardPage() {
             </div>
             <Link
               href="/analytics"
-              className="inline-flex items-center gap-1 text-xs font-semibold text-royal-700 hover:underline"
+              className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-xs font-semibold text-royal-700 hover:underline"
             >
               Full analytics
               <ArrowRight className="h-3.5 w-3.5" />
@@ -313,20 +315,26 @@ export default async function DashboardPage() {
                 {pendingSettlements.length === 1 ? "transfer" : "transfers"}
               </p>
             </div>
-            {pendingSettlements.slice(0, 2).map((s) => (
-              <Link
-                key={s.id}
-                href={`/expenses/balances?settlement=${encodeURIComponent(s.id)}`}
-                className="flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-xs transition-colors hover:bg-sky-soft-50/70"
-              >
-                <span className="truncate font-semibold text-navy-900">
-                  {s.fromName} → {s.toName}
-                </span>
-                <span className="shrink-0 font-bold text-warning-600 tabular-nums">
-                  {formatINR(s.amountPaise)}
-                </span>
-              </Link>
-            ))}
+            {pendingSettlements.length === 0 ? (
+              <p className="py-2 text-center text-xs text-ink-500">
+                No settlements awaiting confirmation right now.
+              </p>
+            ) : (
+              pendingSettlements.slice(0, 2).map((s) => (
+                <Link
+                  key={s.id}
+                  href={`/expenses/balances?settlement=${encodeURIComponent(s.id)}`}
+                  className="flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-xs transition-colors hover:bg-sky-soft-50/70"
+                >
+                  <span className="truncate font-semibold text-navy-900">
+                    {s.fromName} → {s.toName}
+                  </span>
+                  <span className="shrink-0 font-bold text-warning-700 tabular-nums">
+                    {formatINR(s.amountPaise)}
+                  </span>
+                </Link>
+              ))
+            )}
           </CardContent>
         </Card>
       </div>
@@ -510,9 +518,19 @@ export default async function DashboardPage() {
           </CardHeader>
           <CardContent className="space-y-2.5">
             {openBills.length === 0 ? (
-              <p className="py-5 text-center text-xs text-ink-500">
-                All bills for {currentMonth} are settled (or none created yet).
-              </p>
+              <div className="space-y-2 py-5 text-center text-xs text-ink-500">
+                <p>All bills for {currentMonth} are settled (or none created yet).</p>
+                {openBillCounts.priorMonthOverdueCount > 0 && openBillCounts.oldestOverdueMonth && (
+                  <Link
+                    href={openBillsHref}
+                    className="inline-flex items-center gap-1 font-semibold text-danger-700 hover:underline"
+                  >
+                    View {openBillCounts.priorMonthOverdueCount} overdue bill
+                    {openBillCounts.priorMonthOverdueCount === 1 ? "" : "s"} from prior months
+                    <ArrowRight className="h-3 w-3" />
+                  </Link>
+                )}
+              </div>
             ) : (
               openBills.slice(0, 4).map((bill) => (
                 <Link

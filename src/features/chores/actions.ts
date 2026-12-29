@@ -317,7 +317,7 @@ export async function updateChoreAction(
         entityType: "CHORE",
         entityId: data.choreId,
         action: "CHORE_UPDATED",
-        summary: `${session.user.name} updated chore "${data.title}".`,
+        summary: `${session.user.name} updated household task "${data.title}".`,
         createdAt: now,
       });
 
@@ -626,6 +626,12 @@ export async function completeChoreOccurrenceAction(
           throw new Error("Calculated shares do not match total amount.");
         }
 
+        const requestedPayer = parsed.data.optionalExpense.paidByUserId;
+        const resolvedPayerId =
+          requestedPayer && activeSet.has(requestedPayer)
+            ? requestedPayer
+            : session.user.id;
+
         createdExpenseId = randomUUID();
         const expenseTitle =
           parsed.data.optionalExpense.title?.trim() || `${chore.title} supplies`;
@@ -636,7 +642,7 @@ export async function completeChoreOccurrenceAction(
         await tx.insert(schema.expenses).values({
           id: createdExpenseId,
           roomId: parsed.data.roomId,
-          paidByUserId: session.user.id,
+          paidByUserId: resolvedPayerId,
           createdByUserId: session.user.id,
           title: expenseTitle,
           category: parsed.data.optionalExpense.category,

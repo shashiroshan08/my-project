@@ -91,7 +91,8 @@ export function InviteJoinCard({ code, preview, isSignedIn }: InviteJoinCardProp
           )}
           <Badge variant="navy">
             <Users className="h-3 w-3" />
-            {preview.memberCount ?? 1} members
+            {preview.memberCount ?? 1}{" "}
+            {(preview.memberCount ?? 1) === 1 ? "member" : "members"}
           </Badge>
         </div>
 

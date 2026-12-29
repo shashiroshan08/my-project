@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import {
   AlertCircle,
@@ -17,6 +17,7 @@ import {
   LayoutGrid,
   Loader2,
   Pause,
+  Pencil,
   Play,
   Plus,
   RotateCcw,
@@ -31,6 +32,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Input, Label, Select } from "@/components/ui/input";
+import { useDialogAccessibility } from "@/lib/hooks/use-dialog-accessibility";
 import {
   archiveChoreAction,
   completeChoreOccurrenceAction,
@@ -38,6 +40,7 @@ import {
   reassignChoreOccurrenceAction,
   reopenChoreOccurrenceAction,
   setChoreOccurrenceInProgressAction,
+  updateChoreAction,
 } from "@/features/chores/actions";
 import { CHORE_FREQUENCIES } from "@/features/chores/schemas";
 import type { ChoreOccurrenceDTO, RoomChoresDTO } from "@/lib/dal/chores";
@@ -107,6 +110,7 @@ export function ChoresView({
     text: string;
     expenseId?: string;
   } | null>(null);
+  const [modalError, setModalError] = useState<string | null>(null);
 
   // Create task modal state
   const [createOpen, setCreateOpen] = useState(false);
@@ -134,9 +138,86 @@ export function ChoresView({
   const [expenseAmount, setExpenseAmount] = useState("");
   const [expenseCategory, setExpenseCategory] =
     useState<ExpenseCategoryValue>("GROCERIES");
+  const [expensePayerId, setExpensePayerId] = useState(
+    chores?.currentUserId ?? chores?.members[0]?.userId ?? ""
+  );
+  const [expenseParticipantIds, setExpenseParticipantIds] = useState<string[]>(
+    chores?.members.map((m) => m.userId) ?? []
+  );
+
+  // Archive confirmation modal state
+  const [archiveTarget, setArchiveTarget] = useState<{
+    choreId: string;
+    title: string;
+  } | null>(null);
+
+  // Edit task template modal state
+  const [editTarget, setEditTarget] = useState<ChoreOccurrenceDTO | null>(null);
+  const [editTitle, setEditTitle] = useState("");
+  const [editCategory, setEditCategory] = useState<TaskCategoryValue>("CLEANING");
+  const [editFrequency, setEditFrequency] = useState<ChoreFrequencyValue>("WEEKLY");
+  const [editRotationEnabled, setEditRotationEnabled] = useState(true);
+  const [editRotationMode, setEditRotationMode] =
+    useState<ChoreRotationModeValue>("ROUND_ROBIN");
+  const [editRotationOrder, setEditRotationOrder] = useState<string[]>([]);
 
   const [isPending, startTransition] = useTransition();
   const actionInFlightRef = useRef(false);
+
+  useEffect(() => {
+    if (!highlightOccurrenceId) return;
+    const el = document.getElementById(`occurrence-${highlightOccurrenceId}`);
+    if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [highlightOccurrenceId]);
+
+  const openEditTask = (occ: ChoreOccurrenceDTO) => {
+    setEditTitle(occ.title);
+    setEditCategory(occ.category);
+    setEditFrequency(occ.frequency);
+    setEditRotationEnabled(occ.rotationEnabled);
+    setEditRotationMode(occ.rotationMode);
+    setEditRotationOrder(
+      occ.rotationOrder.length > 0
+        ? occ.rotationOrder
+        : chores?.members.map((m) => m.userId) ?? []
+    );
+    setModalError(null);
+    setEditTarget(occ);
+  };
+
+  const archiveDialogRef = useDialogAccessibility<HTMLDivElement>({
+    open: Boolean(archiveTarget),
+    onClose: () => {
+      setArchiveTarget(null);
+      setModalError(null);
+    },
+    busy: isPending,
+  });
+  const editDialogRef = useDialogAccessibility<HTMLDivElement>({
+    open: Boolean(editTarget),
+    onClose: () => {
+      setEditTarget(null);
+      setModalError(null);
+    },
+    busy: isPending,
+  });
+
+  const completeDialogRef = useDialogAccessibility<HTMLDivElement>({
+    open: Boolean(completeTarget),
+    onClose: () => {
+      setCompleteTarget(null);
+      setModalError(null);
+    },
+    busy: isPending,
+  });
+  const createDialogRef = useDialogAccessibility<HTMLDivElement>({
+    open: createOpen,
+    onClose: () => {
+      setCreateOpen(false);
+      setModalError(null);
+    },
+    busy: isPending,
+  });
 
   const visibleList = useMemo(() => {
     if (!chores) return [];
@@ -296,9 +377,12 @@ export function ChoresView({
           initialAssigneeUserId: assignees[0],
           assigneeIds: assignees,
         });
-        setFeedback({ tone: result.ok ? "success" : "error", text: result.message });
         if (result.ok) {
+          setModalError(null);
+          setFeedback({ tone: "success", text: result.message });
           setCreateOpen(false);
+        } else {
+          setModalError(result.message);
         }
       } finally {
         actionInFlightRef.current = false;
@@ -311,12 +395,18 @@ export function ChoresView({
     if (!completeTarget || actionInFlightRef.current || isPending) return;
     actionInFlightRef.current = true;
     setFeedback(null);
+    setModalError(null);
 
     const optionalExpense = logExpenseEnabled
       ? {
           title: expenseTitle.trim() || `${completeTarget.title} supplies`,
           amountRupees: expenseAmount.trim(),
           category: expenseCategory,
+          paidByUserId: expensePayerId || chores.currentUserId,
+          participantIds:
+            expenseParticipantIds.length > 0
+              ? expenseParticipantIds
+              : chores.members.map((m) => m.userId),
         }
       : undefined;
 
@@ -328,13 +418,16 @@ export function ChoresView({
           completeNote.trim() || undefined,
           optionalExpense
         );
-        setFeedback({
-          tone: result.ok ? "success" : "error",
-          text: result.message,
-          expenseId: result.data?.expenseId,
-        });
         if (result.ok) {
+          setModalError(null);
+          setFeedback({
+            tone: "success",
+            text: result.message,
+            expenseId: result.data?.expenseId,
+          });
           setCompleteTarget(null);
+        } else {
+          setModalError(result.message);
         }
       } finally {
         actionInFlightRef.current = false;
@@ -374,19 +467,59 @@ export function ChoresView({
     });
   };
 
-  const handleReassign = (occurrenceId: string, assigneeUserId: string) => {
+  const handleReassign = (occ: ChoreOccurrenceDTO, assigneeUserId: string) => {
     if (!assigneeUserId || actionInFlightRef.current || isPending) return;
     actionInFlightRef.current = true;
     setFeedback(null);
+    // Preserve existing co-assignees on multi-assigned tasks while setting the chosen primary assignee
+    const nextIds =
+      occ.assignees.length > 1
+        ? Array.from(new Set([assigneeUserId, ...occ.assignees.map((a) => a.userId)]))
+        : [assigneeUserId];
     startTransition(async () => {
       try {
         const result = await reassignChoreOccurrenceAction(
           chores.roomId,
-          occurrenceId,
+          occ.id,
           assigneeUserId,
-          [assigneeUserId]
+          nextIds
         );
         setFeedback({ tone: result.ok ? "success" : "error", text: result.message });
+      } finally {
+        actionInFlightRef.current = false;
+      }
+    });
+  };
+
+  const handleSaveEdit = (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!editTarget || actionInFlightRef.current || isPending) return;
+    if (editRotationOrder.length === 0) {
+      setModalError("Select at least one roommate for this task.");
+      return;
+    }
+    actionInFlightRef.current = true;
+    setModalError(null);
+    setFeedback(null);
+    startTransition(async () => {
+      try {
+        const result = await updateChoreAction({
+          roomId: chores.roomId,
+          choreId: editTarget.choreId,
+          title: editTitle.trim(),
+          area: TASK_CATEGORY_META[editCategory].label,
+          frequency: editFrequency,
+          rotationEnabled: editRotationEnabled,
+          rotationMode: editRotationMode,
+          rotationOrder: editRotationOrder,
+        });
+        if (result.ok) {
+          setEditTarget(null);
+          setModalError(null);
+          setFeedback({ tone: "success", text: result.message });
+        } else {
+          setModalError(result.message);
+        }
       } finally {
         actionInFlightRef.current = false;
       }
@@ -397,10 +530,17 @@ export function ChoresView({
     if (actionInFlightRef.current || isPending) return;
     actionInFlightRef.current = true;
     setFeedback(null);
+    setModalError(null);
     startTransition(async () => {
       try {
         const result = await archiveChoreAction(chores.roomId, choreId);
-        setFeedback({ tone: result.ok ? "success" : "error", text: result.message });
+        if (result.ok) {
+          setArchiveTarget(null);
+          setModalError(null);
+          setFeedback({ tone: "success", text: result.message });
+        } else {
+          setModalError(result.message);
+        }
       } finally {
         actionInFlightRef.current = false;
       }
@@ -488,15 +628,29 @@ export function ChoresView({
                 {stMeta.label}
               </Badge>
               {!isDone && occ.canManage && (
-                <button
-                  type="button"
-                  disabled={isPending}
-                  onClick={() => handleArchive(occ.choreId)}
-                  aria-label="Archive task"
-                  className="rounded-lg p-1 text-danger-600 hover:bg-danger-50 cursor-pointer"
-                >
-                  <Archive className="h-3.5 w-3.5" />
-                </button>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    disabled={isPending}
+                    onClick={() => openEditTask(occ)}
+                    aria-label={`Edit ${occ.title}`}
+                    className="flex h-8 w-8 items-center justify-center rounded-lg text-ink-600 hover:bg-surface-subtle hover:text-navy-900 cursor-pointer"
+                  >
+                    <Pencil className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isPending}
+                    onClick={() => {
+                      setModalError(null);
+                      setArchiveTarget({ choreId: occ.choreId, title: occ.title });
+                    }}
+                    aria-label={`Archive ${occ.title}`}
+                    className="flex h-8 w-8 items-center justify-center rounded-lg text-danger-600 hover:bg-danger-50 cursor-pointer"
+                  >
+                    <Archive className="h-3.5 w-3.5" />
+                  </button>
+                </div>
               )}
             </div>
           </div>
@@ -588,7 +742,7 @@ export function ChoresView({
                   aria-label={`Reassign ${occ.title}`}
                   className="h-7 w-28 text-[11px]"
                   value={occ.assignedToUserId ?? ""}
-                  onChange={(e) => handleReassign(occ.id, e.target.value)}
+                  onChange={(e) => handleReassign(occ, e.target.value)}
                 >
                   <option value="" disabled>
                     Assign...
@@ -738,7 +892,7 @@ export function ChoresView({
       {/* Tabs + View Switcher + Filters */}
       <div className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="inline-flex rounded-xl border border-border bg-white p-1">
+          <div role="tablist" aria-label="Task views" className="inline-flex rounded-xl border border-border bg-white p-1">
             {(
               [
                 { id: "ACTIVE", label: `All Open (${chores.activeOccurrences.length})` },
@@ -749,6 +903,8 @@ export function ChoresView({
               <button
                 key={item.id}
                 type="button"
+                role="tab"
+                aria-selected={tab === item.id}
                 onClick={() => setTab(item.id)}
                 className={cn(
                   "rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer",
@@ -763,6 +919,7 @@ export function ChoresView({
           <div className="inline-flex rounded-xl border border-border bg-white p-1">
             <button
               type="button"
+              aria-pressed={viewMode === "CARDS"}
               onClick={() => setViewMode("CARDS")}
               className={cn(
                 "inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold cursor-pointer",
@@ -774,6 +931,7 @@ export function ChoresView({
             </button>
             <button
               type="button"
+              aria-pressed={viewMode === "SCHEDULE"}
               onClick={() => setViewMode("SCHEDULE")}
               className={cn(
                 "inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold cursor-pointer",
@@ -788,12 +946,12 @@ export function ChoresView({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-border bg-white p-3">
-          <Filter className="h-3.5 w-3.5 shrink-0 text-ink-400" />
+        <div className="grid grid-cols-2 items-center gap-2 rounded-2xl border border-border bg-white p-3 sm:flex sm:flex-wrap">
+          <Filter className="hidden h-3.5 w-3.5 shrink-0 text-ink-400 sm:block" />
           {tab !== "HISTORY" && (
             <Select
               aria-label="Filter by status"
-              className="h-8 w-36 text-xs"
+              className="h-9 w-full text-xs sm:h-8 sm:w-36"
               value={statusFilter}
               onChange={(e) =>
                 setStatusFilter(e.target.value as "ALL" | TaskLifecycleStatusValue)
@@ -808,7 +966,7 @@ export function ChoresView({
           )}
           <Select
             aria-label="Filter by category"
-            className="h-8 w-36 text-xs"
+            className="h-9 w-full text-xs sm:h-8 sm:w-36"
             value={categoryFilter}
             onChange={(e) =>
               setCategoryFilter(e.target.value as "ALL" | TaskCategoryValue)
@@ -823,7 +981,7 @@ export function ChoresView({
           </Select>
           <Select
             aria-label="Filter by assignee"
-            className="h-8 w-36 text-xs"
+            className="h-9 w-full text-xs sm:h-8 sm:w-36"
             value={assigneeFilter}
             onChange={(e) => setAssigneeFilter(e.target.value)}
           >
@@ -838,12 +996,12 @@ export function ChoresView({
           <Input
             type="date"
             aria-label="Filter by due date"
-            className="h-8 w-40 text-xs"
+            className="h-9 w-full text-xs sm:h-8 sm:w-40"
             value={dateFilter}
             onChange={(e) => setDateFilter(e.target.value)}
           />
           {hasFilters && (
-            <Button variant="ghost" size="sm" className="h-8 text-xs" onClick={clearFilters}>
+            <Button variant="ghost" size="sm" className="col-span-2 h-8 text-xs sm:col-span-1" onClick={clearFilters}>
               Clear
             </Button>
           )}
@@ -909,30 +1067,53 @@ export function ChoresView({
         <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4">
           <div
             className="fixed inset-0 bg-navy-950/60 backdrop-blur-[2px]"
-            onClick={() => setCompleteTarget(null)}
+            onClick={() => {
+              if (!isPending) {
+                setCompleteTarget(null);
+                setModalError(null);
+              }
+            }}
             aria-hidden="true"
           />
           <div
+            ref={completeDialogRef}
             role="dialog"
             aria-modal="true"
-            className="relative z-10 w-full max-w-md rounded-t-3xl border border-border bg-white p-5 shadow-2xl sm:rounded-3xl sm:p-6"
+            aria-labelledby="complete-task-modal-title"
+            tabIndex={-1}
+            className="relative z-10 max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-t-3xl border border-border bg-white p-5 shadow-2xl sm:rounded-3xl sm:p-6"
           >
             <div className="flex items-center justify-between border-b border-border pb-4">
               <div>
-                <h2 className="text-lg font-extrabold text-navy-900">Complete Task</h2>
+                <h2 id="complete-task-modal-title" className="text-lg font-extrabold text-navy-900">Complete Task</h2>
                 <p className="text-xs text-ink-500">
                   {completeTarget.title} · {TASK_CATEGORY_META[completeTarget.category].label}
                 </p>
               </div>
               <button
                 type="button"
-                onClick={() => setCompleteTarget(null)}
+                onClick={() => {
+                  if (!isPending) {
+                    setCompleteTarget(null);
+                    setModalError(null);
+                  }
+                }}
                 aria-label="Close"
                 className="flex h-8 w-8 items-center justify-center rounded-xl text-ink-500 hover:bg-surface-subtle"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
+
+            {modalError && (
+              <div
+                role="alert"
+                className="mt-4 flex items-center gap-2 rounded-xl border border-danger-100 bg-danger-50 px-3 py-2.5 text-xs font-medium text-danger-700"
+              >
+                <AlertCircle className="h-4 w-4 shrink-0" />
+                <span>{modalError}</span>
+              </div>
+            )}
 
             <form onSubmit={handleConfirmComplete} className="mt-4 space-y-4">
               <div>
@@ -1009,6 +1190,53 @@ export function ChoresView({
                       </Select>
                     </div>
                   </div>
+                  <div>
+                    <Label htmlFor="task-exp-payer">Paid By</Label>
+                    <Select
+                      id="task-exp-payer"
+                      value={expensePayerId}
+                      onChange={(e) => setExpensePayerId(e.target.value)}
+                    >
+                      {chores.members.map((m) => (
+                        <option key={m.userId} value={m.userId}>
+                          {m.name} {m.isCurrentUser ? "(You)" : ""}
+                        </option>
+                      ))}
+                    </Select>
+                  </div>
+                  <div>
+                    <Label>Split Equally Among</Label>
+                    <div className="grid grid-cols-2 gap-2">
+                      {chores.members.map((m) => {
+                        const active = expenseParticipantIds.includes(m.userId);
+                        return (
+                          <button
+                            key={m.userId}
+                            type="button"
+                            aria-pressed={active}
+                            onClick={() =>
+                              setExpenseParticipantIds((prev) =>
+                                prev.includes(m.userId)
+                                  ? prev.length > 1
+                                    ? prev.filter((id) => id !== m.userId)
+                                    : prev
+                                  : [...prev, m.userId]
+                              )
+                            }
+                            className={cn(
+                              "flex min-h-[36px] items-center justify-between rounded-lg border px-2.5 py-1.5 text-xs font-semibold cursor-pointer",
+                              active
+                                ? "border-royal-600 bg-white text-royal-900"
+                                : "border-border bg-white/60 text-ink-500"
+                            )}
+                          >
+                            <span className="truncate">{m.firstName}</span>
+                            {active && <Check className="h-3.5 w-3.5 shrink-0 text-royal-700" />}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
                 </div>
               )}
 
@@ -1040,25 +1268,48 @@ export function ChoresView({
         <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4">
           <div
             className="fixed inset-0 bg-navy-950/60 backdrop-blur-[2px]"
-            onClick={() => setCreateOpen(false)}
+            onClick={() => {
+              if (!isPending) {
+                setCreateOpen(false);
+                setModalError(null);
+              }
+            }}
             aria-hidden="true"
           />
           <div
+            ref={createDialogRef}
             role="dialog"
             aria-modal="true"
-            className="relative z-10 max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-t-3xl border border-border bg-white p-5 shadow-2xl sm:rounded-3xl sm:p-6"
+            aria-labelledby="create-task-modal-title"
+            tabIndex={-1}
+            className="relative z-10 max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-t-3xl border border-border bg-white p-5 shadow-2xl sm:rounded-3xl sm:p-6"
           >
             <div className="flex items-center justify-between border-b border-border pb-4">
-              <h2 className="text-lg font-extrabold text-navy-900">Add Household Task</h2>
+              <h2 id="create-task-modal-title" className="text-lg font-extrabold text-navy-900">Add Household Task</h2>
               <button
                 type="button"
-                onClick={() => setCreateOpen(false)}
+                onClick={() => {
+                  if (!isPending) {
+                    setCreateOpen(false);
+                    setModalError(null);
+                  }
+                }}
                 aria-label="Close"
                 className="flex h-8 w-8 items-center justify-center rounded-xl text-ink-500 hover:bg-surface-subtle"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
+
+            {modalError && (
+              <div
+                role="alert"
+                className="mt-4 flex items-center gap-2 rounded-xl border border-danger-100 bg-danger-50 px-3 py-2.5 text-xs font-medium text-danger-700"
+              >
+                <AlertCircle className="h-4 w-4 shrink-0" />
+                <span>{modalError}</span>
+              </div>
+            )}
             <form onSubmit={handleCreate} className="mt-4 space-y-4">
               <div>
                 <Label htmlFor="task-title">Task Title</Label>
@@ -1261,6 +1512,235 @@ export function ChoresView({
                 </Button>
                 <Button type="submit" className="flex-1" disabled={isPending}>
                   {isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : "Create Task"}
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Archive Task Confirmation Modal */}
+      {archiveTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div
+            className="fixed inset-0 bg-navy-950/60 backdrop-blur-[2px]"
+            onClick={() => {
+              if (!isPending) {
+                setArchiveTarget(null);
+                setModalError(null);
+              }
+            }}
+            aria-hidden="true"
+          />
+          <div
+            ref={archiveDialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="archive-task-title"
+            tabIndex={-1}
+            className="relative z-10 max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-3xl border border-border bg-white p-6 shadow-2xl"
+          >
+            <h2 id="archive-task-title" className="text-lg font-extrabold text-navy-900">
+              Archive household task?
+            </h2>
+            <p className="mt-2 text-xs leading-relaxed text-ink-500">
+              Stops future scheduled runs for <strong>{archiveTarget.title}</strong>. Completed
+              task history stays preserved.
+            </p>
+            {modalError && (
+              <div
+                role="alert"
+                className="mt-3 flex items-center gap-2 rounded-xl border border-danger-100 bg-danger-50 px-3 py-2.5 text-xs font-medium text-danger-700"
+              >
+                <AlertCircle className="h-4 w-4 shrink-0" />
+                <span>{modalError}</span>
+              </div>
+            )}
+            <div className="mt-5 flex justify-end gap-2.5">
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={isPending}
+                onClick={() => {
+                  setArchiveTarget(null);
+                  setModalError(null);
+                }}
+              >
+                Cancel
+              </Button>
+              <Button
+                variant="danger"
+                size="sm"
+                disabled={isPending}
+                onClick={() => handleArchive(archiveTarget.choreId)}
+              >
+                {isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : "Archive Task"}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Household Task Modal */}
+      {editTarget && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4">
+          <div
+            className="fixed inset-0 bg-navy-950/60 backdrop-blur-[2px]"
+            onClick={() => {
+              if (!isPending) {
+                setEditTarget(null);
+                setModalError(null);
+              }
+            }}
+            aria-hidden="true"
+          />
+          <div
+            ref={editDialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="edit-task-title"
+            tabIndex={-1}
+            className="relative z-10 max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-t-3xl border border-border bg-white p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-2xl sm:rounded-3xl sm:p-6"
+          >
+            <div className="flex items-center justify-between border-b border-border pb-4">
+              <h2 id="edit-task-title" className="text-lg font-extrabold text-navy-900">
+                Edit Household Task
+              </h2>
+              <button
+                type="button"
+                disabled={isPending}
+                onClick={() => {
+                  setEditTarget(null);
+                  setModalError(null);
+                }}
+                aria-label="Close"
+                className="flex h-10 w-10 items-center justify-center rounded-xl text-ink-500 hover:bg-surface-subtle"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {modalError && (
+              <div
+                role="alert"
+                className="mt-4 flex items-center gap-2 rounded-xl border border-danger-100 bg-danger-50 px-3 py-2.5 text-xs font-medium text-danger-700"
+              >
+                <AlertCircle className="h-4 w-4 shrink-0" />
+                <span>{modalError}</span>
+              </div>
+            )}
+
+            <form onSubmit={handleSaveEdit} className="mt-4 space-y-4">
+              <div>
+                <Label htmlFor="edit-task-name">Task Title</Label>
+                <Input
+                  id="edit-task-name"
+                  maxLength={80}
+                  value={editTitle}
+                  onChange={(e) => setEditTitle(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <Label htmlFor="edit-task-cat">Category</Label>
+                  <Select
+                    id="edit-task-cat"
+                    value={editCategory}
+                    onChange={(e) => setEditCategory(e.target.value as TaskCategoryValue)}
+                  >
+                    {TASK_CATEGORIES.map((cat) => (
+                      <option key={cat} value={cat}>
+                        {TASK_CATEGORY_META[cat].label}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+                <div>
+                  <Label htmlFor="edit-task-freq">Frequency</Label>
+                  <Select
+                    id="edit-task-freq"
+                    value={editFrequency}
+                    onChange={(e) => setEditFrequency(e.target.value as ChoreFrequencyValue)}
+                  >
+                    {CHORE_FREQUENCIES.map((freq) => (
+                      <option key={freq} value={freq}>
+                        {CHORE_FREQUENCY_LABELS[freq]}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+              </div>
+              <div className="space-y-2">
+                <label className="flex items-center gap-2 text-xs font-semibold text-navy-900">
+                  <input
+                    type="checkbox"
+                    checked={editRotationEnabled}
+                    onChange={(e) => setEditRotationEnabled(e.target.checked)}
+                    className="h-4 w-4 accent-royal-700"
+                  />
+                  Enable automatic rotation
+                </label>
+                {editRotationEnabled && (
+                  <Select
+                    aria-label="Rotation mode"
+                    value={editRotationMode}
+                    onChange={(e) =>
+                      setEditRotationMode(e.target.value as ChoreRotationModeValue)
+                    }
+                  >
+                    <option value="ROUND_ROBIN">Round-Robin</option>
+                    <option value="FAIR_BALANCE">Fair Balance</option>
+                  </Select>
+                )}
+              </div>
+              <div>
+                <Label>Rotation / Assigned Members</Label>
+                <div className="grid grid-cols-2 gap-2">
+                  {chores.members.map((m) => {
+                    const active = editRotationOrder.includes(m.userId);
+                    return (
+                      <button
+                        key={m.userId}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() =>
+                          setEditRotationOrder((prev) =>
+                            prev.includes(m.userId)
+                              ? prev.length > 1
+                                ? prev.filter((id) => id !== m.userId)
+                                : prev
+                              : [...prev, m.userId]
+                          )
+                        }
+                        className={cn(
+                          "flex min-h-[38px] items-center justify-between rounded-xl border px-3 py-1.5 text-xs font-semibold cursor-pointer",
+                          active
+                            ? "border-royal-600 bg-sky-soft-50 text-royal-900"
+                            : "border-border bg-white text-ink-500"
+                        )}
+                      >
+                        <span className="truncate">{m.firstName}</span>
+                        {active && <Check className="h-3.5 w-3.5 shrink-0 text-royal-700" />}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+              <div className="flex gap-2.5 pt-2">
+                <Button
+                  variant="outline"
+                  className="flex-1"
+                  disabled={isPending}
+                  onClick={() => {
+                    setEditTarget(null);
+                    setModalError(null);
+                  }}
+                >
+                  Cancel
+                </Button>
+                <Button type="submit" className="flex-1" disabled={isPending}>
+                  {isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : "Save Changes"}
                 </Button>
               </div>
             </form>

@@ -134,7 +134,7 @@ export function ExpensesView({
       {/* Filters */}
       <Card>
         <CardContent className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-12">
-          <div className="relative lg:col-span-4">
+          <div className="relative sm:col-span-2 lg:col-span-3">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-400" />
             <Input
               placeholder="Search title, note, or payer..."
@@ -172,7 +172,7 @@ export function ExpensesView({
               ))}
             </Select>
           </div>
-          <div className="lg:col-span-1">
+          <div className="lg:col-span-2">
             <Select
               aria-label="Filter by split type"
               value={splitFilter}
@@ -194,6 +194,28 @@ export function ExpensesView({
               onChange={(e) => setMonthFilter(e.target.value)}
             />
           </div>
+          {(query ||
+            categoryFilter !== "ALL" ||
+            payerFilter !== "ALL" ||
+            splitFilter !== "ALL" ||
+            monthFilter) && (
+            <div className="flex justify-end sm:col-span-2 lg:col-span-12">
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-8 text-xs text-ink-600"
+                onClick={() => {
+                  setQuery("");
+                  setCategoryFilter("ALL");
+                  setPayerFilter("ALL");
+                  setSplitFilter("ALL");
+                  setMonthFilter("");
+                }}
+              >
+                Reset filters
+              </Button>
+            </div>
+          )}
         </CardContent>
       </Card>
 

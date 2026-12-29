@@ -1,8 +1,9 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useDialogAccessibility } from "@/lib/hooks/use-dialog-accessibility";
 import {
   AlertCircle,
   Archive,
@@ -28,8 +29,9 @@ import { PageHeader } from "@/components/layout/page-header";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Avatar } from "@/components/ui/avatar";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Input, Label, Select } from "@/components/ui/input";
+import { formatOrdinalDay } from "@/lib/bills/dates";
 import {
   archiveRoomAction,
   createInviteAction,
@@ -84,7 +86,14 @@ export function RoomDetailView({ room }: { room: RoomDetailDTO }) {
   const [editBudget, setEditBudget] = useState(
     String(Math.round(room.monthlyBudgetPaise / 100))
   );
-  const [editRules, setEditRules] = useState<string[]>(room.rules);
+  const ruleIdSeqRef = useRef(0);
+  const makeRuleEntry = (text: string) => ({
+    id: `rule-${++ruleIdSeqRef.current}`,
+    text,
+  });
+  const [editRules, setEditRules] = useState<{ id: string; text: string }[]>(() =>
+    room.rules.map((text, idx) => ({ id: `rule-init-${idx}`, text }))
+  );
   const [newRuleText, setNewRuleText] = useState("");
 
   // Invite creation state
@@ -106,6 +115,41 @@ export function RoomDetailView({ room }: { room: RoomDetailDTO }) {
     | null
   >(null);
 
+  const [editError, setEditError] = useState<string | null>(null);
+  const [confirmError, setConfirmError] = useState<string | null>(null);
+  const [busyKey, setBusyKey] = useState<string | null>(null);
+
+  const openEditModal = () => {
+    setEditName(room.name);
+    setEditType(room.type);
+    setEditCity(room.city);
+    setEditNeighborhood(room.neighborhood);
+    setEditRentDay(String(room.rentCycleDay));
+    setEditBillingStartDate(room.billingStartDate);
+    setEditBudget(String(Math.round(room.monthlyBudgetPaise / 100)));
+    setEditRules(room.rules.map((text) => makeRuleEntry(text)));
+    setNewRuleText("");
+    setEditError(null);
+    setEditOpen(true);
+  };
+
+  const editDialogRef = useDialogAccessibility<HTMLDivElement>({
+    open: editOpen,
+    onClose: () => {
+      setEditOpen(false);
+      setEditError(null);
+    },
+    busy: isPending,
+  });
+  const confirmDialogRef = useDialogAccessibility<HTMLDivElement>({
+    open: Boolean(confirmState),
+    onClose: () => {
+      setConfirmState(null);
+      setConfirmError(null);
+    },
+    busy: isPending,
+  });
+
   const copyText = async (value: string, key: "code" | "link") => {
     try {
       await navigator.clipboard.writeText(value);
@@ -119,24 +163,33 @@ export function RoomDetailView({ room }: { room: RoomDetailDTO }) {
   const handleSaveRoom = (event: React.FormEvent) => {
     event.preventDefault();
     setFeedback(null);
-    const cleanRules = editRules.map((r) => r.trim()).filter(Boolean);
+    setEditError(null);
+    setBusyKey("edit");
+    const cleanRules = editRules.map((r) => r.text.trim()).filter(Boolean);
 
     startTransition(async () => {
-      const result = await updateRoomAction({
-        roomId: room.id,
-        name: editName,
-        type: editType,
-        city: editCity,
-        neighborhood: editNeighborhood,
-        rentCycleDay: Number(editRentDay),
-        billingStartDate: editBillingStartDate || undefined,
-        monthlyBudgetRupees: Number(editBudget || 0),
-        rules: cleanRules,
-      });
+      try {
+        const result = await updateRoomAction({
+          roomId: room.id,
+          name: editName,
+          type: editType,
+          city: editCity,
+          neighborhood: editNeighborhood,
+          rentCycleDay: Number(editRentDay),
+          billingStartDate: editBillingStartDate || undefined,
+          monthlyBudgetRupees: Number(editBudget || 0),
+          rules: cleanRules,
+        });
 
-      setFeedback({ tone: result.ok ? "success" : "error", text: result.message });
-      if (result.ok) {
-        setEditOpen(false);
+        if (result.ok) {
+          setFeedback({ tone: "success", text: result.message });
+          setEditOpen(false);
+          setEditError(null);
+        } else {
+          setEditError(result.message);
+        }
+      } finally {
+        setBusyKey(null);
       }
     });
   };
@@ -144,67 +197,99 @@ export function RoomDetailView({ room }: { room: RoomDetailDTO }) {
   const handleCreateInvite = (event: React.FormEvent) => {
     event.preventDefault();
     setFeedback(null);
+    setBusyKey("invite");
     startTransition(async () => {
-      const result = await createInviteAction({
-        roomId: room.id,
-        expiryDays: Number(expiryDays),
-        maxUses: Number(maxUses),
-      });
-
-      setFeedback({ tone: result.ok ? "success" : "error", text: result.message });
-      if (result.ok && result.data) {
-        setCreatedInvite({
-          code: result.data.code,
-          shareUrl: result.data.shareUrl,
-          expiresAt: result.data.expiresAt,
+      try {
+        const result = await createInviteAction({
+          roomId: room.id,
+          expiryDays: Number(expiryDays),
+          maxUses: Number(maxUses),
         });
+
+        setFeedback({ tone: result.ok ? "success" : "error", text: result.message });
+        if (result.ok && result.data) {
+          setCreatedInvite({
+            code: result.data.code,
+            shareUrl: result.data.shareUrl,
+            expiresAt: result.data.expiresAt,
+          });
+        }
+      } finally {
+        setBusyKey(null);
       }
     });
   };
 
   const handleRevokeInvite = (inviteId: string) => {
     setFeedback(null);
+    setBusyKey(`revoke:${inviteId}`);
     startTransition(async () => {
-      const result = await revokeInviteAction(room.id, inviteId);
-      setFeedback({ tone: result.ok ? "success" : "error", text: result.message });
+      try {
+        const result = await revokeInviteAction(room.id, inviteId);
+        setFeedback({ tone: result.ok ? "success" : "error", text: result.message });
+      } finally {
+        setBusyKey(null);
+      }
     });
   };
 
   const handleRoleChange = (targetUserId: string, role: "ADMIN" | "MEMBER") => {
     setFeedback(null);
+    setBusyKey(`role:${targetUserId}`);
     startTransition(async () => {
-      const result = await updateMemberRoleAction(room.id, targetUserId, role);
-      setFeedback({ tone: result.ok ? "success" : "error", text: result.message });
+      try {
+        const result = await updateMemberRoleAction(room.id, targetUserId, role);
+        setFeedback({ tone: result.ok ? "success" : "error", text: result.message });
+      } finally {
+        setBusyKey(null);
+      }
     });
   };
 
   const handleConfirm = () => {
     if (!confirmState) return;
     const action = confirmState;
-    setConfirmState(null);
     setFeedback(null);
+    setConfirmError(null);
+    setBusyKey("confirm");
 
     startTransition(async () => {
-      if (action.kind === "REMOVE") {
-        const result = await removeMemberAction(room.id, action.userId);
-        setFeedback({ tone: result.ok ? "success" : "error", text: result.message });
-      } else if (action.kind === "TRANSFER") {
-        const result = await transferOwnershipAction(room.id, action.userId);
-        setFeedback({ tone: result.ok ? "success" : "error", text: result.message });
-      } else if (action.kind === "LEAVE") {
-        const result = await leaveRoomAction(room.id);
-        if (!result.ok) {
-          setFeedback({ tone: "error", text: result.message });
-          return;
+      try {
+        if (action.kind === "REMOVE") {
+          const result = await removeMemberAction(room.id, action.userId);
+          if (!result.ok) {
+            setConfirmError(result.message);
+            return;
+          }
+          setConfirmState(null);
+          setFeedback({ tone: "success", text: result.message });
+        } else if (action.kind === "TRANSFER") {
+          const result = await transferOwnershipAction(room.id, action.userId);
+          if (!result.ok) {
+            setConfirmError(result.message);
+            return;
+          }
+          setConfirmState(null);
+          setFeedback({ tone: "success", text: result.message });
+        } else if (action.kind === "LEAVE") {
+          const result = await leaveRoomAction(room.id);
+          if (!result.ok) {
+            setConfirmError(result.message);
+            return;
+          }
+          setConfirmState(null);
+          router.push("/rooms");
+        } else if (action.kind === "ARCHIVE") {
+          const result = await archiveRoomAction(room.id);
+          if (!result.ok) {
+            setConfirmError(result.message);
+            return;
+          }
+          setConfirmState(null);
+          router.push("/rooms");
         }
-        router.push("/rooms");
-      } else if (action.kind === "ARCHIVE") {
-        const result = await archiveRoomAction(room.id);
-        if (!result.ok) {
-          setFeedback({ tone: "error", text: result.message });
-          return;
-        }
-        router.push("/rooms");
+      } finally {
+        setBusyKey(null);
       }
     });
   };
@@ -219,13 +304,13 @@ export function RoomDetailView({ room }: { room: RoomDetailDTO }) {
           <>
             <Link
               href="/rooms"
-              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-white px-3 text-xs font-semibold text-navy-900 hover:bg-surface-muted"
+              className={buttonVariants({ variant: "outline", size: "sm" })}
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               All Rooms
             </Link>
             {canManage && (
-              <Button variant="secondary" size="sm" onClick={() => setEditOpen(true)}>
+              <Button variant="secondary" size="sm" onClick={openEditModal}>
                 <Pencil className="h-3.5 w-3.5" />
                 Edit Room
               </Button>
@@ -299,7 +384,8 @@ export function RoomDetailView({ room }: { room: RoomDetailDTO }) {
               Rent Cycle &amp; Members
             </p>
             <p className="mt-1 text-sm font-bold">
-              {room.rentCycleDay}th of month · Billing starts {room.billingStartDate} · {room.members.length}{" "}
+              {formatOrdinalDay(room.rentCycleDay)} of month · Billing starts{" "}
+              {room.billingStartDate} · {room.members.length}{" "}
               {room.members.length === 1 ? "member" : "members"}
             </p>
           </div>
@@ -383,8 +469,8 @@ export function RoomDetailView({ room }: { room: RoomDetailDTO }) {
                           <Button
                             variant="outline"
                             size="sm"
-                            className="h-7 text-[11px]"
-                            disabled={isPending}
+                            className="h-9 text-xs sm:h-8"
+                            disabled={busyKey === `role:${member.userId}`}
                             onClick={() =>
                               handleRoleChange(
                                 member.userId,
@@ -392,22 +478,29 @@ export function RoomDetailView({ room }: { room: RoomDetailDTO }) {
                               )
                             }
                           >
-                            {member.role === "ADMIN" ? "Make Member" : "Make Admin"}
+                            {busyKey === `role:${member.userId}` ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : member.role === "ADMIN" ? (
+                              "Make Member"
+                            ) : (
+                              "Make Admin"
+                            )}
                           </Button>
                           <Button
                             variant="ghost"
                             size="sm"
-                            className="h-7 px-2 text-[11px] text-navy-900"
+                            className="h-9 px-2.5 text-xs text-navy-900 sm:h-8"
                             disabled={isPending}
-                            onClick={() =>
+                            onClick={() => {
+                              setConfirmError(null);
                               setConfirmState({
                                 kind: "TRANSFER",
                                 userId: member.userId,
                                 name: member.name,
-                              })
-                            }
+                              });
+                            }}
                           >
-                            <Crown className="h-3 w-3 text-warning-600" />
+                            <Crown className="h-3.5 w-3.5 text-warning-700" />
                             Transfer
                           </Button>
                         </>
@@ -416,17 +509,18 @@ export function RoomDetailView({ room }: { room: RoomDetailDTO }) {
                         <Button
                           variant="danger"
                           size="sm"
-                          className="h-7 px-2 text-[11px]"
+                          className="h-9 px-2.5 text-xs sm:h-8"
                           disabled={isPending}
-                          onClick={() =>
+                          onClick={() => {
+                            setConfirmError(null);
                             setConfirmState({
                               kind: "REMOVE",
                               userId: member.userId,
                               name: member.name,
-                            })
-                          }
+                            });
+                          }}
                         >
-                          <UserMinus className="h-3 w-3" />
+                          <UserMinus className="h-3.5 w-3.5" />
                           Remove
                         </Button>
                       )}
@@ -481,8 +575,8 @@ export function RoomDetailView({ room }: { room: RoomDetailDTO }) {
                       />
                     </div>
                   </div>
-                  <Button type="submit" size="sm" className="w-full" disabled={isPending}>
-                    {isPending ? (
+                  <Button type="submit" size="sm" className="h-10 w-full" disabled={busyKey === "invite"}>
+                    {busyKey === "invite" ? (
                       <Loader2 className="h-4 w-4 animate-spin" />
                     ) : (
                       <Plus className="h-4 w-4" />
@@ -644,25 +738,42 @@ export function RoomDetailView({ room }: { room: RoomDetailDTO }) {
         <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4">
           <div
             className="fixed inset-0 bg-navy-950/60 backdrop-blur-[2px]"
-            onClick={() => setEditOpen(false)}
+            onClick={() => {
+              if (!isPending) setEditOpen(false);
+            }}
             aria-hidden="true"
           />
           <div
+            ref={editDialogRef}
             role="dialog"
             aria-modal="true"
-            className="relative z-10 max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-t-3xl border border-border bg-white p-5 shadow-2xl sm:rounded-3xl sm:p-6"
+            aria-labelledby="edit-room-title"
+            tabIndex={-1}
+            className="relative z-10 max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-t-3xl border border-border bg-white p-5 shadow-2xl sm:rounded-3xl sm:p-6"
           >
             <div className="flex items-center justify-between border-b border-border pb-4">
-              <h2 className="text-lg font-extrabold text-navy-900">Edit Room &amp; House Rules</h2>
+              <h2 id="edit-room-title" className="text-lg font-extrabold text-navy-900">Edit Room &amp; House Rules</h2>
               <button
                 type="button"
-                onClick={() => setEditOpen(false)}
+                onClick={() => {
+                  if (!isPending) setEditOpen(false);
+                }}
                 aria-label="Close modal"
-                className="flex h-8 w-8 items-center justify-center rounded-xl text-ink-500 hover:bg-surface-subtle"
+                className="flex h-10 w-10 items-center justify-center rounded-xl text-ink-500 hover:bg-surface-subtle"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
+
+            {editError && (
+              <div
+                role="alert"
+                className="mt-4 flex items-center gap-2 rounded-xl border border-danger-100 bg-danger-50 px-3 py-2.5 text-xs font-medium text-danger-700"
+              >
+                <AlertCircle className="h-4 w-4 shrink-0" />
+                <span>{editError}</span>
+              </div>
+            )}
 
             <form onSubmit={handleSaveRoom} className="mt-4 space-y-4">
               <div>
@@ -749,21 +860,25 @@ export function RoomDetailView({ room }: { room: RoomDetailDTO }) {
               <div className="space-y-2 border-t border-border pt-4">
                 <Label>House Rules ({editRules.length}/15)</Label>
                 {editRules.map((rule, idx) => (
-                  <div key={`${idx}-${rule}`} className="flex items-center gap-2">
+                  <div key={rule.id} className="flex items-center gap-2">
                     <Input
-                      value={rule}
-                      onChange={(e) =>
+                      aria-label={`House rule ${idx + 1}`}
+                      value={rule.text}
+                      onChange={(e) => {
+                        const nextText = e.target.value;
                         setEditRules((prev) =>
-                          prev.map((item, i) => (i === idx ? e.target.value : item))
-                        )
-                      }
+                          prev.map((item) =>
+                            item.id === rule.id ? { ...item, text: nextText } : item
+                          )
+                        );
+                      }}
                     />
                     <button
                       type="button"
                       onClick={() =>
-                        setEditRules((prev) => prev.filter((_, i) => i !== idx))
+                        setEditRules((prev) => prev.filter((item) => item.id !== rule.id))
                       }
-                      aria-label="Remove rule"
+                      aria-label={`Remove rule ${idx + 1}`}
                       className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-danger-600 hover:bg-danger-50"
                     >
                       <Trash2 className="h-4 w-4" />
@@ -773,9 +888,19 @@ export function RoomDetailView({ room }: { room: RoomDetailDTO }) {
                 {editRules.length < 15 && (
                   <div className="flex items-center gap-2">
                     <Input
+                      aria-label="New house rule"
                       placeholder="Add a new house rule..."
                       value={newRuleText}
                       onChange={(e) => setNewRuleText(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          const trimmed = newRuleText.trim();
+                          if (!trimmed) return;
+                          setEditRules((prev) => [...prev, makeRuleEntry(trimmed)]);
+                          setNewRuleText("");
+                        }
+                      }}
                     />
                     <Button
                       type="button"
@@ -785,7 +910,7 @@ export function RoomDetailView({ room }: { room: RoomDetailDTO }) {
                       onClick={() => {
                         const trimmed = newRuleText.trim();
                         if (!trimmed) return;
-                        setEditRules((prev) => [...prev, trimmed]);
+                        setEditRules((prev) => [...prev, makeRuleEntry(trimmed)]);
                         setNewRuleText("");
                       }}
                     >
@@ -817,15 +942,20 @@ export function RoomDetailView({ room }: { room: RoomDetailDTO }) {
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div
             className="fixed inset-0 bg-navy-950/60 backdrop-blur-[2px]"
-            onClick={() => setConfirmState(null)}
+            onClick={() => {
+              if (!isPending) setConfirmState(null);
+            }}
             aria-hidden="true"
           />
           <div
+            ref={confirmDialogRef}
             role="dialog"
             aria-modal="true"
-            className="relative z-10 w-full max-w-sm rounded-3xl border border-border bg-white p-6 shadow-2xl"
+            aria-labelledby="room-confirm-title"
+            tabIndex={-1}
+            className="relative z-10 max-h-[90dvh] w-full max-w-sm overflow-y-auto rounded-3xl border border-border bg-white p-6 shadow-2xl"
           >
-            <h3 className="text-lg font-extrabold text-navy-900">
+            <h3 id="room-confirm-title" className="text-lg font-extrabold text-navy-900">
               {confirmState.kind === "REMOVE" && `Remove ${confirmState.name}?`}
               {confirmState.kind === "TRANSFER" && `Transfer ownership?`}
               {confirmState.kind === "LEAVE" && `Leave ${room.name}?`}
@@ -841,20 +971,38 @@ export function RoomDetailView({ room }: { room: RoomDetailDTO }) {
               {confirmState.kind === "ARCHIVE" &&
                 "All active invite codes will be revoked and the room will be hidden from members."}
             </p>
+            {confirmError && (
+              <div
+                role="alert"
+                className="mt-3 flex items-center gap-2 rounded-xl border border-danger-100 bg-danger-50 px-3 py-2.5 text-xs font-medium text-danger-700"
+              >
+                <AlertCircle className="h-4 w-4 shrink-0" />
+                <span>{confirmError}</span>
+              </div>
+            )}
             <div className="mt-5 flex gap-2.5">
               <Button
                 variant="outline"
                 className="flex-1"
-                onClick={() => setConfirmState(null)}
+                disabled={busyKey === "confirm"}
+                onClick={() => {
+                  setConfirmState(null);
+                  setConfirmError(null);
+                }}
               >
                 Cancel
               </Button>
               <Button
                 variant={confirmState.kind === "TRANSFER" ? "primary" : "danger"}
                 className="flex-1"
+                disabled={busyKey === "confirm"}
                 onClick={handleConfirm}
               >
-                Confirm
+                {busyKey === "confirm" ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  "Confirm"
+                )}
               </Button>
             </div>
           </div>

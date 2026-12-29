@@ -30,18 +30,23 @@
 
   --color-ink-900: #0b1530;
   --color-ink-700: #334155;
-  --color-ink-500: #64748b;
-  --color-ink-400: #94a3b8;
+  --color-ink-600: #475569;
+  --color-ink-500: #526071;
+  --color-ink-400: #64748b;
 
   /* Semantic */
+  --color-success-700: #047857;
   --color-success-600: #059669;
+  --color-success-200: #a7f3d0;
   --color-success-100: #d1fae5;
   --color-success-50: #ecfdf5;
 
+  --color-warning-700: #b45309;
   --color-warning-600: #d97706;
   --color-warning-100: #fef3c7;
   --color-warning-50: #fffbeb;
 
+  --color-danger-700: #b91c1c;
   --color-danger-600: #dc2626;
   --color-danger-100: #fee2e2;
   --color-danger-50: #fef2f2;
@@ -68,7 +73,7 @@ body {
   background-color: var(--color-surface-muted);
   color: var(--color-ink-900);
   font-family: var(--font-sans);
-  overflow-x: hidden;
+  overflow-x: clip;
 }
 
 .tabular-nums {
@@ -98,6 +103,12 @@ body {
 :focus-visible {
   outline: 2px solid #2563eb;
   outline-offset: 2px;
+}
+
+.bg-navy-900 :focus-visible,
+.bg-navy-grid :focus-visible,
+aside.bg-navy-900 :focus-visible {
+  outline-color: #93c5fd;
 }
 
 /* Clean custom scrollbars */

@@ -38,6 +38,7 @@ export function ProgressBar({
 export function Skeleton({ className }: { className?: string }) {
   return (
     <div
+      aria-hidden="true"
       className={cn(
         "animate-pulse rounded-xl bg-gradient-to-r from-surface-subtle via-sky-soft-50 to-surface-subtle",
         className

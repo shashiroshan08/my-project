@@ -17,7 +17,7 @@ export default function MarketingLayout({
             <RoomieFlowLogo variant="light" size="md" />
           </Link>
 
-          <nav className="hidden items-center gap-7 text-sm font-medium text-sky-soft-100/85 md:flex">
+          <nav className="hidden items-center gap-5 whitespace-nowrap text-sm font-medium text-sky-soft-100/85 md:flex lg:gap-7">
             <a href="#features" className="transition-colors hover:text-white">
               Features
             </a>
@@ -32,7 +32,7 @@ export default function MarketingLayout({
             </a>
           </nav>
 
-          <div className="hidden items-center gap-3 md:flex">
+          <div className="hidden shrink-0 items-center gap-2.5 whitespace-nowrap md:flex lg:gap-3">
             <Link
               href="/login"
               className="text-sm font-semibold text-sky-soft-100 transition-colors hover:text-white px-2.5 py-1.5"
@@ -64,7 +64,7 @@ export default function MarketingLayout({
               <RoomieFlowLogo variant="light" size="md" />
               <p className="mt-3 max-w-md text-sm leading-relaxed text-sky-soft-100/65">
                 Independent shared-living operating system for college students and young
-                professionals across India. Split rent, manage chores, and stay balanced
+                professionals across India. Split rent, manage household tasks, and stay balanced
                 without spreadsheet friction.
               </p>
             </div>
@@ -73,7 +73,7 @@ export default function MarketingLayout({
               <ul className="mt-3 space-y-2 text-sm">
                 <li>
                   <Link href="/dashboard" className="hover:text-white transition-colors">
-                    Dashboard Preview
+                    Dashboard
                   </Link>
                 </li>
                 <li>
@@ -88,7 +88,7 @@ export default function MarketingLayout({
                 </li>
                 <li>
                   <Link href="/chores" className="hover:text-white transition-colors">
-                    Chore Rotation
+                    Household Tasks
                   </Link>
                 </li>
               </ul>

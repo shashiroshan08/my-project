@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { AlertCircle, Check, IndianRupee, Loader2, Percent, X } from "lucide-react";
+import { useDialogAccessibility } from "@/lib/hooks/use-dialog-accessibility";
 import { Button } from "@/components/ui/button";
 import { Input, Label, Select } from "@/components/ui/input";
 import {
@@ -77,7 +78,13 @@ function getInitialPctMap(
   return map;
 }
 
-export function ExpenseFormModal({
+export function ExpenseFormModal(props: ExpenseFormModalProps) {
+  if (!props.open) return null;
+  const formKey = `${props.roomId}:${props.initialExpense?.id ?? "new"}:${props.initialExpense?.title ?? ""}:${props.initialExpense?.amountPaise ?? 0}`;
+  return <ExpenseFormModalInner key={formKey} {...props} />;
+}
+
+function ExpenseFormModalInner({
   open,
   onClose,
   roomId,
@@ -119,8 +126,11 @@ export function ExpenseFormModal({
   const [formError, setFormError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [isPending, startTransition] = useTransition();
-
-  if (!open) return null;
+  const dialogRef = useDialogAccessibility<HTMLDivElement>({
+    open,
+    onClose,
+    busy: isPending,
+  });
 
   const totalPaise = parseRupeesToPaise(amount) ?? 0;
   const equalShares = splitEquallyPaise(totalPaise, equalParticipantIds.length);
@@ -198,14 +208,18 @@ export function ExpenseFormModal({
     <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4">
       <div
         className="fixed inset-0 bg-navy-950/60 backdrop-blur-[2px]"
-        onClick={onClose}
+        onClick={() => {
+          if (!isPending) onClose();
+        }}
         aria-hidden="true"
       />
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="expense-modal-title"
-        className="relative z-10 max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-t-3xl border border-border bg-white p-5 shadow-2xl sm:rounded-3xl sm:p-6"
+        tabIndex={-1}
+        className="relative z-10 max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-t-3xl border border-border bg-white p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-2xl sm:rounded-3xl sm:p-6"
       >
         <div className="flex items-center justify-between gap-3 border-b border-border pb-4">
           <div>
@@ -213,14 +227,15 @@ export function ExpenseFormModal({
               {isEditing ? "Edit Shared Expense" : "Add Shared Expense"}
             </h2>
             <p className="text-xs text-ink-500">
-              Logged to <strong className="text-navy-900">{roomName}</strong> · Integer-paise precision
+              Logged to <strong className="text-navy-900">{roomName}</strong> · Accurate rupee splitting
             </p>
           </div>
           <button
             type="button"
+            disabled={isPending}
             onClick={onClose}
             aria-label="Close modal"
-            className="flex h-8 w-8 items-center justify-center rounded-xl text-ink-500 hover:bg-surface-subtle"
+            className="flex h-10 w-10 items-center justify-center rounded-xl text-ink-500 hover:bg-surface-subtle disabled:opacity-50"
           >
             <X className="h-4 w-4" />
           </button>
@@ -354,9 +369,10 @@ export function ExpenseFormModal({
                     <button
                       key={member.userId}
                       type="button"
+                      aria-pressed={active}
                       onClick={() => toggleEqualMember(member.userId)}
                       className={cn(
-                        "flex items-center justify-between rounded-xl border px-3 py-2 text-xs font-semibold transition-colors cursor-pointer",
+                        "flex min-h-[40px] items-center justify-between rounded-xl border px-3 py-2 text-xs font-semibold transition-colors cursor-pointer",
                         active
                           ? "border-royal-600 bg-sky-soft-50 text-royal-900"
                           : "border-border bg-white text-ink-500 hover:bg-surface-muted"
@@ -368,12 +384,18 @@ export function ExpenseFormModal({
                   );
                 })}
               </div>
-              <div className="flex items-center justify-between rounded-xl border border-sky-soft-200 bg-sky-soft-50 px-3.5 py-2.5 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-1 rounded-xl border border-sky-soft-200 bg-sky-soft-50 px-3.5 py-2.5 text-xs">
                 <span className="font-semibold text-royal-800">
                   Per person ({equalParticipantIds.length})
                 </span>
                 <span className="font-extrabold text-navy-900 tabular-nums">
                   {formatINR(equalShares[0] ?? 0)}
+                  {equalShares.length > 1 &&
+                    equalShares[0] !== equalShares[equalShares.length - 1] && (
+                      <span className="ml-1.5 font-medium text-ink-500">
+                        (±₹0.01 rounding)
+                      </span>
+                    )}
                 </span>
               </div>
             </div>
@@ -383,12 +405,17 @@ export function ExpenseFormModal({
             <div className="space-y-2">
               {members.map((member) => (
                 <div key={member.userId} className="flex items-center justify-between gap-3">
-                  <span className="truncate text-xs font-semibold text-navy-900">
+                  <label
+                    htmlFor={`exp-exact-${member.userId}`}
+                    className="truncate text-xs font-semibold text-navy-900"
+                  >
                     {member.name}
-                  </span>
+                  </label>
                   <div className="relative w-32 shrink-0">
                     <IndianRupee className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-400" />
                     <Input
+                      id={`exp-exact-${member.userId}`}
+                      aria-label={`Exact share in rupees for ${member.name}`}
                       type="number"
                       min="0"
                       step="0.01"
@@ -408,13 +435,18 @@ export function ExpenseFormModal({
                 className={cn(
                   "flex items-center justify-between rounded-xl border px-3.5 py-2 text-xs font-semibold tabular-nums",
                   exactSumPaise === totalPaise && totalPaise > 0
-                    ? "border-success-100 bg-success-50 text-success-600"
-                    : "border-warning-100 bg-warning-50 text-warning-600"
+                    ? "border-success-200 bg-success-50 text-success-700"
+                    : "border-warning-100 bg-warning-50 text-warning-700"
                 )}
               >
                 <span>Assigned: {formatINR(exactSumPaise)}</span>
                 <span>Diff: {formatINR(totalPaise - exactSumPaise, { showSign: true })}</span>
               </div>
+              {fieldErrors.exactSplits && (
+                <p role="alert" className="text-xs font-medium text-danger-700">
+                  {fieldErrors.exactSplits}
+                </p>
+              )}
             </div>
           )}
 
@@ -426,15 +458,20 @@ export function ExpenseFormModal({
                 return (
                   <div key={member.userId} className="flex items-center justify-between gap-3">
                     <div className="min-w-0">
-                      <p className="truncate text-xs font-semibold text-navy-900">
+                      <label
+                        htmlFor={`exp-pct-${member.userId}`}
+                        className="block truncate text-xs font-semibold text-navy-900"
+                      >
                         {member.name}
-                      </p>
-                      <p className="text-[10px] text-ink-400 tabular-nums">
+                      </label>
+                      <p className="text-[10px] text-ink-500 tabular-nums">
                         ≈ {formatINR(estPaise)}
                       </p>
                     </div>
                     <div className="relative w-28 shrink-0">
                       <Input
+                        id={`exp-pct-${member.userId}`}
+                        aria-label={`Percentage share for ${member.name}`}
                         type="number"
                         min="0"
                         max="100"
@@ -457,13 +494,26 @@ export function ExpenseFormModal({
                 className={cn(
                   "flex items-center justify-between rounded-xl border px-3.5 py-2 text-xs font-semibold tabular-nums",
                   pctSumBps === 10000
-                    ? "border-success-100 bg-success-50 text-success-600"
-                    : "border-warning-100 bg-warning-50 text-warning-600"
+                    ? "border-success-200 bg-success-50 text-success-700"
+                    : "border-warning-100 bg-warning-50 text-warning-700"
                 )}
               >
                 <span>Total: {(pctSumBps / 100).toFixed(2)}%</span>
                 <span>Left: {((10000 - pctSumBps) / 100).toFixed(2)}%</span>
               </div>
+              {fieldErrors.percentageSplits && (
+                <p role="alert" className="text-xs font-medium text-danger-700">
+                  {fieldErrors.percentageSplits}
+                </p>
+              )}
+            </div>
+          )}
+
+          {(fieldErrors.splitType || fieldErrors.paidByUserId || fieldErrors.incurredDate) && (
+            <div role="alert" className="space-y-0.5 text-xs font-medium text-danger-700">
+              {fieldErrors.splitType && <p>{fieldErrors.splitType}</p>}
+              {fieldErrors.paidByUserId && <p>{fieldErrors.paidByUserId}</p>}
+              {fieldErrors.incurredDate && <p>{fieldErrors.incurredDate}</p>}
             </div>
           )}
 
@@ -475,10 +525,20 @@ export function ExpenseFormModal({
               value={note}
               onChange={(e) => setNote(e.target.value)}
             />
+            {fieldErrors.note && (
+              <p role="alert" className="mt-1 text-xs font-medium text-danger-700">
+                {fieldErrors.note}
+              </p>
+            )}
           </div>
 
           <div className="flex gap-2.5 pt-2">
-            <Button variant="outline" className="flex-1" onClick={onClose}>
+            <Button
+              variant="outline"
+              className="flex-1"
+              disabled={isPending}
+              onClick={onClose}
+            >
               Cancel
             </Button>
             <Button type="submit" className="flex-1" disabled={isPending}>

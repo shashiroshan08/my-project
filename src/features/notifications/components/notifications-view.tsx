@@ -54,6 +54,7 @@ function formatTimestamp(iso: string): string {
 interface NotificationsViewProps {
   initialNotifications: NotificationDTO[];
   initialTotalCount?: number;
+  initialUnreadCount?: number;
   initialHasMore?: boolean;
   authConfigured: boolean;
 }
@@ -61,6 +62,7 @@ interface NotificationsViewProps {
 export function NotificationsView({
   initialNotifications,
   initialTotalCount,
+  initialUnreadCount,
   initialHasMore = false,
   authConfigured,
 }: NotificationsViewProps) {
@@ -68,6 +70,9 @@ export function NotificationsView({
   const [items, setItems] = useState<NotificationDTO[]>(initialNotifications);
   const [totalCount, setTotalCount] = useState<number>(
     initialTotalCount ?? initialNotifications.length
+  );
+  const [serverUnreadCount, setServerUnreadCount] = useState<number>(
+    initialUnreadCount ?? initialNotifications.filter((n) => n.readAt === null).length
   );
   const [hasMore, setHasMore] = useState<boolean>(initialHasMore);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -112,7 +117,7 @@ export function NotificationsView({
     }
   };
 
-  const unreadCount = items.filter((n) => n.readAt === null).length;
+  const unreadCount = serverUnreadCount;
   const visible =
     filter === "ALL"
       ? items
@@ -142,6 +147,7 @@ export function NotificationsView({
       setItems((prev) =>
         prev.map((item) => (item.readAt ? item : { ...item, readAt: confirmedAt }))
       );
+      setServerUnreadCount(result.unreadCount ?? 0);
       setFeedback({ tone: "success", text: result.message });
     });
   };
@@ -184,6 +190,11 @@ export function NotificationsView({
             : item
         )
       );
+      if (typeof result.unreadCount === "number") {
+        setServerUnreadCount(result.unreadCount);
+      } else {
+        setServerUnreadCount((prev) => Math.max(0, prev + (nextRead ? -1 : 1)));
+      }
       setFeedback({ tone: "success", text: result.message });
     } catch {
       setItems((prev) =>
@@ -213,9 +224,32 @@ export function NotificationsView({
         )
       );
       try {
-        await toggleNotificationReadAction({ id: notification.id, read: true });
+        const res = await toggleNotificationReadAction({ id: notification.id, read: true });
+        if (!res.ok) {
+          setItems((prev) =>
+            prev.map((item) =>
+              item.id === notification.id ? { ...item, readAt: null } : item
+            )
+          );
+          setFeedback({
+            tone: "error",
+            text: res.message || "Could not mark notification as read.",
+          });
+        } else if (typeof res.unreadCount === "number") {
+          setServerUnreadCount(res.unreadCount);
+        } else {
+          setServerUnreadCount((prev) => Math.max(0, prev - 1));
+        }
       } catch {
-        // Navigation still proceeds if marking read fails transiently
+        setItems((prev) =>
+          prev.map((item) =>
+            item.id === notification.id ? { ...item, readAt: null } : item
+          )
+        );
+        setFeedback({
+          tone: "error",
+          text: "Could not mark notification as read. Please try again.",
+        });
       } finally {
         setPendingId(null);
       }
@@ -274,8 +308,12 @@ export function NotificationsView({
         </div>
       )}
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap gap-1.5 rounded-xl border border-border bg-white p-1">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+        <div
+          role="tablist"
+          aria-label="Filter notifications"
+          className="scrollbar-subtle flex flex-nowrap gap-1.5 overflow-x-auto rounded-xl border border-border bg-white p-1 sm:flex-wrap"
+        >
           {(
             [
               { id: "ALL", label: `All (${totalCount})` },
@@ -291,9 +329,11 @@ export function NotificationsView({
             <button
               key={tab.id}
               type="button"
+              role="tab"
+              aria-selected={filter === tab.id}
               onClick={() => setFilter(tab.id)}
               className={cn(
-                "rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer",
+                "shrink-0 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer",
                 filter === tab.id ? "bg-royal-700 text-white" : "text-ink-500 hover:text-navy-900"
               )}
             >
@@ -409,7 +449,7 @@ export function NotificationsView({
                     <Button
                       variant="ghost"
                       size="sm"
-                      className="h-7 px-2 text-[11px] text-ink-500 hover:text-navy-900"
+                      className="h-9 px-2.5 text-[11px] text-ink-600 hover:text-navy-900 sm:h-8"
                       disabled={isRowBusy || isBulkPending}
                       onClick={() => void toggleRead(notification)}
                     >

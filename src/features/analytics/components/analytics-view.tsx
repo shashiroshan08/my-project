@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import {
   Bar,
@@ -12,9 +13,11 @@ import {
   YAxis,
 } from "recharts";
 import {
+  AlertCircle,
   BarChart3,
   Download,
   Home,
+  Loader2,
   Sparkles,
   TrendingDown,
   TrendingUp,
@@ -24,12 +27,29 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Badge } from "@/components/ui/badge";
 import { Avatar } from "@/components/ui/avatar";
 import { ProgressBar } from "@/components/ui/progress";
-import { buttonVariants } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import type { AnalyticsPeriod, RoomAnalyticsDTO } from "@/lib/dal/analytics";
 import { EXPENSE_CATEGORY_META } from "@/lib/expenses/categories";
 import { formatINR } from "@/lib/money";
 import { cn } from "@/lib/utils";
+
+function formatShortRupeeTick(value: number): string {
+  const n = Math.round(Number(value));
+  if (n >= 100000) return `₹${(n / 100000).toFixed(1)}L`;
+  if (n >= 1000) {
+    const k = n / 1000;
+    return `₹${Number.isInteger(k) ? k : k.toFixed(1)}k`;
+  }
+  return `₹${n}`;
+}
+
+function getInsightHref(insightId: string): string {
+  if (insightId.includes("bill")) return "/bills";
+  if (insightId.includes("settle")) return "/expenses/balances";
+  if (insightId.includes("chore")) return "/chores";
+  return "/expenses";
+}
 
 interface AnalyticsViewProps {
   analytics: RoomAnalyticsDTO | null;
@@ -37,6 +57,9 @@ interface AnalyticsViewProps {
 }
 
 export function AnalyticsView({ analytics, authConfigured }: AnalyticsViewProps) {
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
+
   if (!authConfigured || !analytics) {
     return (
       <div className="space-y-6">
@@ -71,11 +94,57 @@ export function AnalyticsView({ analytics, authConfigured }: AnalyticsViewProps)
     Other: Math.round(p.otherPaise / 100),
   }));
 
+  const firstNameCounts = new Map<string, number>();
+  for (const m of analytics.members) {
+    firstNameCounts.set(m.firstName, (firstNameCounts.get(m.firstName) ?? 0) + 1);
+  }
+  const displayMemberLabel = (m: { name: string; firstName: string }) =>
+    (firstNameCounts.get(m.firstName) ?? 0) > 1 ? m.name : m.firstName;
+
   const memberChartData = analytics.members.map((m) => ({
-    name: m.firstName,
+    name: displayMemberLabel(m),
     Paid: Math.round(m.paidPaise / 100),
     Share: Math.round(m.owedSharePaise / 100),
   }));
+
+  const handleExportCsv = async () => {
+    if (exporting) return;
+    setExporting(true);
+    setExportError(null);
+    try {
+      const res = await fetch(
+        `/api/exports/expenses?roomId=${encodeURIComponent(analytics.roomId)}`,
+        { cache: "no-store" }
+      );
+      if (!res.ok) {
+        let message = "Could not export expenses right now. Please try again.";
+        try {
+          const data = (await res.json()) as { error?: string };
+          if (data.error) message = data.error;
+        } catch {
+          // keep default message
+        }
+        if (res.status === 401) message = "Your session has expired. Please sign in again.";
+        if (res.status === 429) message = "Too many export requests. Wait a moment and retry.";
+        setExportError(message);
+        return;
+      }
+
+      const blob = await res.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `roomieflow-expenses-${analytics.currentMonth}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
+    } catch {
+      setExportError("Network error while exporting CSV. Please try again.");
+    } finally {
+      setExporting(false);
+    }
+  };
 
   return (
     <div className="space-y-6">
@@ -95,6 +164,7 @@ export function AnalyticsView({ analytics, authConfigured }: AnalyticsViewProps)
                 <Link
                   key={tab.id}
                   href={`/analytics?period=${tab.id}`}
+                  aria-current={analytics.period === tab.id ? "page" : undefined}
                   className={cn(
                     "rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors",
                     analytics.period === tab.id
@@ -106,16 +176,33 @@ export function AnalyticsView({ analytics, authConfigured }: AnalyticsViewProps)
                 </Link>
               ))}
             </div>
-            <a
-              href={`/api/exports/expenses?roomId=${encodeURIComponent(analytics.roomId)}`}
-              className={buttonVariants({ variant: "outline", size: "sm" })}
+            <Button
+              variant="outline"
+              size="sm"
+              title="Exports all room expenses as CSV"
+              disabled={exporting}
+              onClick={() => void handleExportCsv()}
             >
-              <Download className="h-4 w-4" />
-              Export CSV
-            </a>
+              {exporting ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Download className="h-4 w-4" />
+              )}
+              {exporting ? "Exporting..." : "Export CSV"}
+            </Button>
           </>
         }
       />
+
+      {exportError && (
+        <div
+          role="alert"
+          className="flex items-center gap-2 rounded-xl border border-danger-100 bg-danger-50 px-4 py-2.5 text-xs font-medium text-danger-700"
+        >
+          <AlertCircle className="h-4 w-4 shrink-0" />
+          <span>{exportError}</span>
+        </div>
+      )}
 
       {/* KPI Row */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -203,7 +290,7 @@ export function AnalyticsView({ analytics, authConfigured }: AnalyticsViewProps)
         <>
           <div className="grid gap-6 lg:grid-cols-12">
             {/* Stacked Spending Trend */}
-            <Card className="lg:col-span-8">
+            <Card className="min-w-0 lg:col-span-8">
               <CardHeader>
                 <div>
                   <CardTitle>
@@ -217,21 +304,27 @@ export function AnalyticsView({ analytics, authConfigured }: AnalyticsViewProps)
                 </div>
                 <Badge variant="default">INR (₹)</Badge>
               </CardHeader>
-              <CardContent className="h-72">
+              <CardContent
+                role="img"
+                aria-label="Stacked bar chart showing Rent, Utilities, and Other spending"
+                className="h-72 min-w-0"
+              >
                 <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={chartData} margin={{ top: 10, right: 8, left: 0, bottom: 0 }}>
+                  <BarChart data={chartData} margin={{ top: 10, right: 8, left: -12, bottom: 0 }}>
                     <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
                     <XAxis
                       dataKey="label"
-                      tick={{ fill: "#64748b", fontSize: 11 }}
+                      tick={{ fill: "#526071", fontSize: 10 }}
+                      interval="preserveStartEnd"
                       axisLine={false}
                       tickLine={false}
                     />
                     <YAxis
-                      tick={{ fill: "#64748b", fontSize: 11 }}
+                      tick={{ fill: "#526071", fontSize: 10 }}
+                      width={52}
                       axisLine={false}
                       tickLine={false}
-                      tickFormatter={(v) => `₹${Math.round(Number(v) / 1000)}k`}
+                      tickFormatter={formatShortRupeeTick}
                     />
                     <Tooltip
                       formatter={(value) => formatINR(Math.round(Number(value) * 100))}
@@ -263,9 +356,9 @@ export function AnalyticsView({ analytics, authConfigured }: AnalyticsViewProps)
                   const meta = EXPENSE_CATEGORY_META[row.category];
                   return (
                     <div key={row.category} className="space-y-1.5">
-                      <div className="flex items-center justify-between gap-2 text-xs">
-                        <span className="font-semibold text-navy-900">{row.label}</span>
-                        <span className="font-bold text-ink-700 tabular-nums">
+                      <div className="flex min-w-0 items-center justify-between gap-2 text-xs">
+                        <span className="truncate font-semibold text-navy-900">{row.label}</span>
+                        <span className="shrink-0 font-bold text-ink-700 tabular-nums">
                           {formatINR(row.periodTotalPaise)} ({row.sharePct}%)
                         </span>
                       </div>
@@ -284,7 +377,7 @@ export function AnalyticsView({ analytics, authConfigured }: AnalyticsViewProps)
 
           {/* Member Contribution Chart + Cards */}
           <div className="grid gap-6 lg:grid-cols-12">
-            <Card className="lg:col-span-7">
+            <Card className="min-w-0 lg:col-span-7">
               <CardHeader>
                 <div>
                   <CardTitle>Paid vs Fair Share by Roommate</CardTitle>
@@ -293,21 +386,26 @@ export function AnalyticsView({ analytics, authConfigured }: AnalyticsViewProps)
                   </CardDescription>
                 </div>
               </CardHeader>
-              <CardContent className="h-64">
+              <CardContent
+                role="img"
+                aria-label="Bar chart comparing paid amount and fair share per roommate"
+                className="h-64 min-w-0"
+              >
                 <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={memberChartData} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+                  <BarChart data={memberChartData} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
                     <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
                     <XAxis
                       dataKey="name"
-                      tick={{ fill: "#64748b", fontSize: 11 }}
+                      tick={{ fill: "#526071", fontSize: 10 }}
                       axisLine={false}
                       tickLine={false}
                     />
                     <YAxis
-                      tick={{ fill: "#64748b", fontSize: 11 }}
+                      tick={{ fill: "#526071", fontSize: 10 }}
+                      width={52}
                       axisLine={false}
                       tickLine={false}
-                      tickFormatter={(v) => `₹${Math.round(Number(v) / 1000)}k`}
+                      tickFormatter={formatShortRupeeTick}
                     />
                     <Tooltip
                       formatter={(value) => formatINR(Math.round(Number(value) * 100))}
@@ -338,9 +436,10 @@ export function AnalyticsView({ analytics, authConfigured }: AnalyticsViewProps)
                   </p>
                 ) : (
                   analytics.insights.map((ins) => (
-                    <div
+                    <Link
                       key={ins.id}
-                      className="rounded-xl border border-border bg-white p-3.5"
+                      href={getInsightHref(ins.id)}
+                      className="block rounded-xl border border-border bg-white p-3.5 transition-colors hover:border-sky-soft-200 hover:bg-sky-soft-50/40"
                     >
                       <div className="flex items-center justify-between gap-2">
                         <p className="text-xs font-bold text-navy-900">{ins.title}</p>
@@ -359,7 +458,7 @@ export function AnalyticsView({ analytics, authConfigured }: AnalyticsViewProps)
                         )}
                       </div>
                       <p className="mt-1 text-xs text-ink-500">{ins.summary}</p>
-                    </div>
+                    </Link>
                   ))
                 )}
               </CardContent>
@@ -385,7 +484,9 @@ export function AnalyticsView({ analytics, authConfigured }: AnalyticsViewProps)
                       size="sm"
                       colorClass={m.isCurrentUser ? "bg-royal-700 text-white" : "bg-navy-900 text-sky-soft-100"}
                     />
-                    <p className="truncate text-sm font-bold text-navy-900">{m.firstName}</p>
+                    <p className="truncate text-sm font-bold text-navy-900">
+                      {displayMemberLabel(m)}
+                    </p>
                   </div>
                   <div className="space-y-1 text-xs tabular-nums">
                     <div className="flex justify-between">

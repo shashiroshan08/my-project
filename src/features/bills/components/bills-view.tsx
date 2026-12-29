@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import Link from "next/link";
 import {
   AlertCircle,
@@ -30,6 +30,8 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Input, Label, Select } from "@/components/ui/input";
 import { ProgressBar } from "@/components/ui/progress";
+import { LinkPendingArrow } from "@/components/ui/link-pending-indicator";
+import { useDialogAccessibility } from "@/lib/hooks/use-dialog-accessibility";
 import {
   archiveRecurringBillAction,
   createRecurringBillAction,
@@ -41,6 +43,7 @@ import type { BillCycleDTO, RoomBillsDTO } from "@/lib/dal/bills";
 import {
   formatBillingMonthLabel,
   formatOrdinalDay,
+  getCurrentBillingMonthIST,
   getTodayDateIST,
   shiftBillingMonth,
 } from "@/lib/bills/dates";
@@ -78,6 +81,7 @@ export function BillsView({
     tone: "success" | "error";
     text: string;
   } | null>(null);
+  const [modalError, setModalError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
   // Add/Edit template modal
@@ -105,6 +109,37 @@ export function BillsView({
   const [payPayerId, setPayPayerId] = useState("");
   const [payDate, setPayDate] = useState(getTodayDateIST());
   const [payNote, setPayNote] = useState("");
+
+  const archiveDialogRef = useDialogAccessibility<HTMLDivElement>({
+    open: Boolean(archiveTarget),
+    onClose: () => {
+      setArchiveTarget(null);
+      setModalError(null);
+    },
+    busy: isPending,
+  });
+  const templateDialogRef = useDialogAccessibility<HTMLDivElement>({
+    open: Boolean(templateModal),
+    onClose: () => {
+      setTemplateModal(null);
+      setModalError(null);
+    },
+    busy: isPending,
+  });
+  const payDialogRef = useDialogAccessibility<HTMLDivElement>({
+    open: Boolean(payCycle),
+    onClose: () => {
+      setPayCycle(null);
+      setModalError(null);
+    },
+    busy: isPending,
+  });
+
+  useEffect(() => {
+    if (!highlightCycleId) return;
+    const el = document.getElementById(`bill-${highlightCycleId}`);
+    if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [highlightCycleId]);
 
   if (!authConfigured || !bills) {
     return (
@@ -228,6 +263,7 @@ export function BillsView({
           : undefined,
     };
 
+    setModalError(null);
     startTransition(async () => {
       const result = templateModal?.editing
         ? await updateRecurringBillAction({
@@ -236,9 +272,12 @@ export function BillsView({
           })
         : await createRecurringBillAction(payload);
 
-      setFeedback({ tone: result.ok ? "success" : "error", text: result.message });
       if (result.ok) {
         setTemplateModal(null);
+        setModalError(null);
+        setFeedback({ tone: "success", text: result.message });
+      } else {
+        setModalError(result.message);
       }
     });
   };
@@ -247,6 +286,7 @@ export function BillsView({
     event.preventDefault();
     if (!payCycle) return;
     setFeedback(null);
+    setModalError(null);
 
     startTransition(async () => {
       const result = await payBillCycleAction({
@@ -258,20 +298,27 @@ export function BillsView({
         note: payNote.trim() || undefined,
       });
 
-      setFeedback({ tone: result.ok ? "success" : "error", text: result.message });
       if (result.ok) {
+        setModalError(null);
+        setFeedback({ tone: "success", text: result.message });
         setPayCycle(null);
+      } else {
+        setModalError(result.message);
       }
     });
   };
 
   const handleArchive = (billId: string) => {
     setFeedback(null);
+    setModalError(null);
     startTransition(async () => {
       const result = await archiveRecurringBillAction(bills.roomId, billId);
-      setFeedback({ tone: result.ok ? "success" : "error", text: result.message });
       if (result.ok) {
+        setModalError(null);
+        setFeedback({ tone: "success", text: result.message });
         setArchiveTarget(null);
+      } else {
+        setModalError(result.message);
       }
     });
   };
@@ -388,9 +435,11 @@ export function BillsView({
                 href={`/bills?month=${shiftBillingMonth(bills.billingMonth, -1)}`}
                 prefetch={false}
                 aria-label="Previous month"
-                className="flex h-7 w-7 items-center justify-center rounded-lg text-ink-500 hover:bg-surface-muted hover:text-navy-900"
+                className="flex h-8 w-8 items-center justify-center rounded-lg text-ink-600 hover:bg-surface-muted hover:text-navy-900"
               >
-                <ChevronLeft className="h-4 w-4" />
+                <LinkPendingArrow>
+                  <ChevronLeft className="h-4 w-4" />
+                </LinkPendingArrow>
               </Link>
               <span className="px-2 text-xs font-bold text-navy-900">
                 {formatBillingMonthLabel(bills.billingMonth)}
@@ -399,11 +448,22 @@ export function BillsView({
                 href={`/bills?month=${shiftBillingMonth(bills.billingMonth, 1)}`}
                 prefetch={false}
                 aria-label="Next month"
-                className="flex h-7 w-7 items-center justify-center rounded-lg text-ink-500 hover:bg-surface-muted hover:text-navy-900"
+                className="flex h-8 w-8 items-center justify-center rounded-lg text-ink-600 hover:bg-surface-muted hover:text-navy-900"
               >
-                <ChevronRight className="h-4 w-4" />
+                <LinkPendingArrow>
+                  <ChevronRight className="h-4 w-4" />
+                </LinkPendingArrow>
               </Link>
             </div>
+            {bills.billingMonth !== getCurrentBillingMonthIST() && (
+              <Link
+                href={`/bills?month=${getCurrentBillingMonthIST()}`}
+                prefetch={false}
+                className={buttonVariants({ variant: "outline", size: "sm" })}
+              >
+                Current Month
+              </Link>
+            )}
             {bills.canManageTemplates && (
               <Button size="sm" onClick={openCreateModal}>
                 <Plus className="h-4 w-4" />
@@ -794,15 +854,32 @@ export function BillsView({
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div
             className="fixed inset-0 bg-navy-950/60 backdrop-blur-[2px]"
-            onClick={() => setArchiveTarget(null)}
+            onClick={() => {
+              if (!isPending) {
+                setArchiveTarget(null);
+                setModalError(null);
+              }
+            }}
             aria-hidden="true"
           />
           <div
+            ref={archiveDialogRef}
             role="dialog"
             aria-modal="true"
-            className="relative z-10 w-full max-w-md rounded-3xl border border-border bg-white p-6 shadow-2xl"
+            aria-labelledby="archive-bill-title"
+            tabIndex={-1}
+            className="relative z-10 max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-3xl border border-border bg-white p-6 shadow-2xl"
           >
-            <h2 className="text-lg font-extrabold text-navy-900">Archive recurring bill?</h2>
+            <h2 id="archive-bill-title" className="text-lg font-extrabold text-navy-900">Archive recurring bill?</h2>
+            {modalError && (
+              <div
+                role="alert"
+                className="mt-3 flex items-center gap-2 rounded-xl border border-danger-100 bg-danger-50 px-3 py-2.5 text-xs font-medium text-danger-700"
+              >
+                <AlertCircle className="h-4 w-4 shrink-0" />
+                <span>{modalError}</span>
+              </div>
+            )}
             <p className="mt-2 text-xs leading-relaxed text-ink-500">
               Stops future cycles for <strong>{archiveTarget.title}</strong>. All paid historical
               cycles and logged expenses remain intact and visible. You can reactivate this bill
@@ -830,27 +907,50 @@ export function BillsView({
         <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4">
           <div
             className="fixed inset-0 bg-navy-950/60 backdrop-blur-[2px]"
-            onClick={() => setTemplateModal(null)}
+            onClick={() => {
+              if (!isPending) {
+                setTemplateModal(null);
+                setModalError(null);
+              }
+            }}
             aria-hidden="true"
           />
           <div
+            ref={templateDialogRef}
             role="dialog"
             aria-modal="true"
-            className="relative z-10 max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-t-3xl border border-border bg-white p-5 shadow-2xl sm:rounded-3xl sm:p-6"
+            aria-labelledby="bill-template-modal-title"
+            tabIndex={-1}
+            className="relative z-10 max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-t-3xl border border-border bg-white p-5 shadow-2xl sm:rounded-3xl sm:p-6"
           >
             <div className="flex items-center justify-between border-b border-border pb-4">
-              <h2 className="text-lg font-extrabold text-navy-900">
+              <h2 id="bill-template-modal-title" className="text-lg font-extrabold text-navy-900">
                 {templateModal.editing ? "Edit Recurring Bill" : "Add Recurring Bill"}
               </h2>
               <button
                 type="button"
-                onClick={() => setTemplateModal(null)}
+                onClick={() => {
+                  if (!isPending) {
+                    setTemplateModal(null);
+                    setModalError(null);
+                  }
+                }}
                 aria-label="Close"
                 className="flex h-8 w-8 items-center justify-center rounded-xl text-ink-500 hover:bg-surface-subtle"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
+
+            {modalError && (
+              <div
+                role="alert"
+                className="mt-4 flex items-center gap-2 rounded-xl border border-danger-100 bg-danger-50 px-3 py-2.5 text-xs font-medium text-danger-700"
+              >
+                <AlertCircle className="h-4 w-4 shrink-0" />
+                <span>{modalError}</span>
+              </div>
+            )}
 
             <form onSubmit={handleSaveTemplate} className="mt-4 space-y-4">
               <div>
@@ -964,6 +1064,7 @@ export function BillsView({
                       <button
                         key={m.userId}
                         type="button"
+                        aria-pressed={active}
                         onClick={() =>
                           setTplParticipants((prev) =>
                             prev.includes(m.userId)
@@ -992,10 +1093,17 @@ export function BillsView({
                 <div className="space-y-2">
                   {bills.members.map((m) => (
                     <div key={m.userId} className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-semibold text-navy-900">{m.name}</span>
+                      <label
+                        htmlFor={`bill-exact-${m.userId}`}
+                        className="text-xs font-semibold text-navy-900"
+                      >
+                        {m.name}
+                      </label>
                       <div className="relative w-32">
                         <IndianRupee className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-400" />
                         <Input
+                          id={`bill-exact-${m.userId}`}
+                          aria-label={`Exact bill share in rupees for ${m.name}`}
                           type="number"
                           min="0"
                           step="0.01"
@@ -1008,9 +1116,19 @@ export function BillsView({
                       </div>
                     </div>
                   ))}
-                  <p className="text-xs font-semibold text-ink-500 tabular-nums">
-                    Assigned: {formatINR(exactSumPaise)} / {formatINR(tplTotalPaise)}
-                  </p>
+                  <div
+                    className={cn(
+                      "flex items-center justify-between rounded-xl border px-3 py-2 text-xs font-semibold tabular-nums",
+                      exactSumPaise === tplTotalPaise && tplTotalPaise > 0
+                        ? "border-success-200 bg-success-50 text-success-700"
+                        : "border-warning-100 bg-warning-50 text-warning-700"
+                    )}
+                  >
+                    <span>Assigned: {formatINR(exactSumPaise)} / {formatINR(tplTotalPaise)}</span>
+                    <span>
+                      Diff: {formatINR(tplTotalPaise - exactSumPaise, { showSign: true })}
+                    </span>
+                  </div>
                 </div>
               )}
 
@@ -1018,9 +1136,16 @@ export function BillsView({
                 <div className="space-y-2">
                   {bills.members.map((m) => (
                     <div key={m.userId} className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-semibold text-navy-900">{m.name}</span>
+                      <label
+                        htmlFor={`bill-pct-${m.userId}`}
+                        className="text-xs font-semibold text-navy-900"
+                      >
+                        {m.name}
+                      </label>
                       <div className="relative w-28">
                         <Input
+                          id={`bill-pct-${m.userId}`}
+                          aria-label={`Percentage bill share for ${m.name}`}
                           type="number"
                           min="0"
                           max="100"
@@ -1035,9 +1160,17 @@ export function BillsView({
                       </div>
                     </div>
                   ))}
-                  <p className="text-xs font-semibold text-ink-500 tabular-nums">
-                    Total: {(pctSumBps / 100).toFixed(2)}% / 100.00%
-                  </p>
+                  <div
+                    className={cn(
+                      "flex items-center justify-between rounded-xl border px-3 py-2 text-xs font-semibold tabular-nums",
+                      pctSumBps === 10000
+                        ? "border-success-200 bg-success-50 text-success-700"
+                        : "border-warning-100 bg-warning-50 text-warning-700"
+                    )}
+                  >
+                    <span>Total: {(pctSumBps / 100).toFixed(2)}% / 100.00%</span>
+                    <span>Left: {((10000 - pctSumBps) / 100).toFixed(2)}%</span>
+                  </div>
                 </div>
               )}
 
@@ -1069,30 +1202,53 @@ export function BillsView({
         <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4">
           <div
             className="fixed inset-0 bg-navy-950/60 backdrop-blur-[2px]"
-            onClick={() => setPayCycle(null)}
+            onClick={() => {
+              if (!isPending) {
+                setPayCycle(null);
+                setModalError(null);
+              }
+            }}
             aria-hidden="true"
           />
           <div
+            ref={payDialogRef}
             role="dialog"
             aria-modal="true"
-            className="relative z-10 w-full max-w-md rounded-t-3xl border border-border bg-white p-5 shadow-2xl sm:rounded-3xl sm:p-6"
+            aria-labelledby="pay-bill-modal-title"
+            tabIndex={-1}
+            className="relative z-10 max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-t-3xl border border-border bg-white p-5 shadow-2xl sm:rounded-3xl sm:p-6"
           >
             <div className="flex items-center justify-between border-b border-border pb-4">
               <div>
-                <h2 className="text-lg font-extrabold text-navy-900">Pay &amp; Log Expense</h2>
+                <h2 id="pay-bill-modal-title" className="text-lg font-extrabold text-navy-900">Pay &amp; Log Expense</h2>
                 <p className="text-xs text-ink-500">
                   {payCycle.title} · {payCycle.billingMonth}
                 </p>
               </div>
               <button
                 type="button"
-                onClick={() => setPayCycle(null)}
+                onClick={() => {
+                  if (!isPending) {
+                    setPayCycle(null);
+                    setModalError(null);
+                  }
+                }}
                 aria-label="Close"
                 className="flex h-8 w-8 items-center justify-center rounded-xl text-ink-500 hover:bg-surface-subtle"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
+
+            {modalError && (
+              <div
+                role="alert"
+                className="mt-4 flex items-center gap-2 rounded-xl border border-danger-100 bg-danger-50 px-3 py-2.5 text-xs font-medium text-danger-700"
+              >
+                <AlertCircle className="h-4 w-4 shrink-0" />
+                <span>{modalError}</span>
+              </div>
+            )}
             <form onSubmit={handlePay} className="mt-4 space-y-4">
               <div className="grid grid-cols-2 gap-3">
                 <div>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -31,6 +31,7 @@ import {
   createSettlementAction,
   rejectSettlementAction,
 } from "@/features/expenses/actions";
+import { useDialogAccessibility } from "@/lib/hooks/use-dialog-accessibility";
 import type { SettlementMethodValue } from "@/features/expenses/schemas";
 import type { RoomBalancesDTO } from "@/lib/dal/expenses";
 import { formatINR } from "@/lib/money";
@@ -68,13 +69,53 @@ export function BalancesView({
   const [settleModal, setSettleModal] = useState<{
     toUserId: string;
     toName: string;
+    toUpiId?: string | null;
     amountRupees: string;
   } | null>(null);
+  const [confirmDecision, setConfirmDecision] = useState<{
+    settlementId: string;
+    label: "Reject" | "Cancel";
+  } | null>(null);
+
+  useEffect(() => {
+    if (!highlightSettlementId) return;
+    const el = document.getElementById(`settlement-${highlightSettlementId}`);
+    if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [highlightSettlementId]);
   const [method, setMethod] = useState<SettlementMethodValue>("UPI");
   const [referenceNote, setReferenceNote] = useState("");
+  const [settleModalError, setSettleModalError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
   const [activeSettlementId, setActiveSettlementId] = useState<string | null>(null);
   const actionInFlightRef = useRef(false);
+
+  const closeSettleModal = () => {
+    setSettleModal(null);
+    setSettleModalError(null);
+    setMethod("UPI");
+    setReferenceNote("");
+  };
+  const openSettleModal = (target: {
+    toUserId: string;
+    toName: string;
+    toUpiId?: string | null;
+    amountRupees: string;
+  }) => {
+    setMethod("UPI");
+    setReferenceNote("");
+    setSettleModalError(null);
+    setSettleModal(target);
+  };
+  const settleDialogRef = useDialogAccessibility<HTMLDivElement>({
+    open: Boolean(settleModal),
+    onClose: closeSettleModal,
+    busy: isPending,
+  });
+  const decisionDialogRef = useDialogAccessibility<HTMLDivElement>({
+    open: Boolean(confirmDecision),
+    onClose: () => setConfirmDecision(null),
+    busy: isPending,
+  });
 
   if (!authConfigured || !balances) {
     return (
@@ -118,6 +159,7 @@ export function BalancesView({
     if (!settleModal || actionInFlightRef.current || isPending) return;
     actionInFlightRef.current = true;
     setFeedback(null);
+    setSettleModalError(null);
 
     startTransition(async () => {
       try {
@@ -129,16 +171,21 @@ export function BalancesView({
           referenceNote: referenceNote.trim() || undefined,
         });
 
-        setFeedback({ tone: result.ok ? "success" : "error", text: result.message });
         if (result.ok) {
+          setFeedback({ tone: "success", text: result.message });
           setSettleModal(null);
+          setSettleModalError(null);
           setReferenceNote("");
         } else if (
           result.message.includes("already awaiting confirmation") ||
           result.message.includes("no remaining balance")
         ) {
+          setFeedback({ tone: "error", text: result.message });
           setSettleModal(null);
+          setSettleModalError(null);
           router.refresh();
+        } else {
+          setSettleModalError(result.message);
         }
       } finally {
         actionInFlightRef.current = false;
@@ -240,7 +287,7 @@ export function BalancesView({
       </div>
 
       {/* Member Net Balances */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {balances.members.map((member) => (
           <Card key={member.userId}>
             <CardContent className="p-5">
@@ -387,9 +434,10 @@ export function BalancesView({
                           size="sm"
                           disabled={isPending}
                           onClick={() =>
-                            setSettleModal({
+                            openSettleModal({
                               toUserId: transfer.toUserId,
                               toName: transfer.toName,
+                              toUpiId: transfer.toUpiId,
                               amountRupees: (transfer.amountPaise / 100).toFixed(2),
                             })
                           }
@@ -415,16 +463,27 @@ export function BalancesView({
                         </Button>
                       )}
                     {isAwaitingConfirmation &&
-                      transfer.canConfirmReceived &&
                       transfer.canRejectOrCancel &&
                       transfer.pendingSettlementId && (
                         <Button
                           variant="danger"
                           size="sm"
                           disabled={isPending}
-                          onClick={() => handleReject(transfer.pendingSettlementId!)}
+                          onClick={() =>
+                            setConfirmDecision({
+                              settlementId: transfer.pendingSettlementId!,
+                              label: transfer.canConfirmReceived ? "Reject" : "Cancel",
+                            })
+                          }
                         >
-                          Reject
+                          {isPending &&
+                          activeSettlementId === transfer.pendingSettlementId ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : transfer.canConfirmReceived ? (
+                            "Reject"
+                          ) : (
+                            "Cancel"
+                          )}
                         </Button>
                       )}
                   </div>
@@ -522,9 +581,20 @@ export function BalancesView({
                         variant="danger"
                         size="sm"
                         disabled={isPending}
-                        onClick={() => handleReject(item.id)}
+                        onClick={() =>
+                          setConfirmDecision({
+                            settlementId: item.id,
+                            label: item.canConfirm ? "Reject" : "Cancel",
+                          })
+                        }
                       >
-                        {item.canConfirm ? "Reject" : "Cancel"}
+                        {isPending && activeSettlementId === item.id ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : item.canConfirm ? (
+                          "Reject"
+                        ) : (
+                          "Cancel"
+                        )}
                       </Button>
                     )}
                 </div>
@@ -539,17 +609,22 @@ export function BalancesView({
         <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4">
           <div
             className="fixed inset-0 bg-navy-950/60 backdrop-blur-[2px]"
-            onClick={() => setSettleModal(null)}
+            onClick={() => {
+              if (!isPending) closeSettleModal();
+            }}
             aria-hidden="true"
           />
           <div
+            ref={settleDialogRef}
             role="dialog"
             aria-modal="true"
-            className="relative z-10 w-full max-w-md rounded-t-3xl border border-border bg-white p-5 shadow-2xl sm:rounded-3xl sm:p-6"
+            aria-labelledby="settle-modal-title"
+            tabIndex={-1}
+            className="relative z-10 max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-t-3xl border border-border bg-white p-5 shadow-2xl sm:rounded-3xl sm:p-6"
           >
             <div className="flex items-center justify-between border-b border-border pb-4">
               <div>
-                <h2 className="text-lg font-extrabold text-navy-900">Mark Payment as Sent</h2>
+                <h2 id="settle-modal-title" className="text-lg font-extrabold text-navy-900">Mark Payment as Sent</h2>
                 <p className="text-xs text-ink-500">
                   Paying <strong className="text-navy-900">{settleModal.toName}</strong> — waits
                   for their confirmation
@@ -557,13 +632,47 @@ export function BalancesView({
               </div>
               <button
                 type="button"
-                onClick={() => setSettleModal(null)}
+                onClick={() => {
+                  if (!isPending) closeSettleModal();
+                }}
                 aria-label="Close modal"
                 className="flex h-8 w-8 items-center justify-center rounded-xl text-ink-500 hover:bg-surface-subtle"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
+
+            {settleModalError && (
+              <div
+                role="alert"
+                className="mt-4 flex items-center gap-2 rounded-xl border border-danger-100 bg-danger-50 px-3 py-2.5 text-xs font-medium text-danger-700"
+              >
+                <AlertCircle className="h-4 w-4 shrink-0" />
+                <span>{settleModalError}</span>
+              </div>
+            )}
+
+            {settleModal.toUpiId && (
+              <div className="mt-4 flex items-center justify-between gap-2 rounded-xl border border-sky-soft-200 bg-sky-soft-50/70 px-3 py-2 text-xs">
+                <span className="truncate font-mono font-semibold text-royal-900">
+                  {settleModal.toUpiId}
+                </span>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-8 shrink-0"
+                  onClick={() => void copyUpi(settleModal.toUpiId!)}
+                >
+                  {copiedUpi === settleModal.toUpiId ? (
+                    <Check className="h-3.5 w-3.5" />
+                  ) : (
+                    <Copy className="h-3.5 w-3.5" />
+                  )}
+                  {copiedUpi === settleModal.toUpiId ? "Copied" : "Copy UPI"}
+                </Button>
+              </div>
+            )}
 
             <form onSubmit={handleMarkPaid} className="mt-4 space-y-4">
               <div className="grid grid-cols-2 gap-3">
@@ -612,7 +721,8 @@ export function BalancesView({
                 <Button
                   variant="outline"
                   className="flex-1"
-                  onClick={() => setSettleModal(null)}
+                  disabled={isPending}
+                  onClick={closeSettleModal}
                 >
                   Cancel
                 </Button>
@@ -621,6 +731,61 @@ export function BalancesView({
                 </Button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Reject / Cancel Settlement Confirmation Modal */}
+      {confirmDecision && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div
+            className="fixed inset-0 bg-navy-950/60 backdrop-blur-[2px]"
+            onClick={() => {
+              if (!isPending) setConfirmDecision(null);
+            }}
+            aria-hidden="true"
+          />
+          <div
+            ref={decisionDialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="settlement-decision-title"
+            tabIndex={-1}
+            className="relative z-10 max-h-[90dvh] w-full max-w-sm overflow-y-auto rounded-3xl border border-border bg-white p-6 shadow-2xl"
+          >
+            <h2 id="settlement-decision-title" className="text-lg font-extrabold text-navy-900">
+              {confirmDecision.label} pending settlement?
+            </h2>
+            <p className="mt-2 text-xs leading-relaxed text-ink-500">
+              Balances will stay unchanged and the payer can submit a new settlement record
+              if needed.
+            </p>
+            <div className="mt-5 flex gap-2.5">
+              <Button
+                variant="outline"
+                className="flex-1"
+                disabled={isPending}
+                onClick={() => setConfirmDecision(null)}
+              >
+                Keep
+              </Button>
+              <Button
+                variant="danger"
+                className="flex-1"
+                disabled={isPending}
+                onClick={() => {
+                  const id = confirmDecision.settlementId;
+                  setConfirmDecision(null);
+                  handleReject(id);
+                }}
+              >
+                {isPending ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  confirmDecision.label
+                )}
+              </Button>
+            </div>
           </div>
         </div>
       )}

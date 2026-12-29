@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -82,6 +82,16 @@ export function ForgotPasswordForm({ authConfigured }: { authConfigured: boolean
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="mt-6 space-y-4" noValidate>
+            {!authConfigured && (
+              <div
+                role="status"
+                className="flex items-start gap-2.5 rounded-xl border border-warning-100 bg-warning-50 p-3 text-xs text-amber-900"
+              >
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-warning-700" />
+                <span>Database setup is required before password reset emails can be sent.</span>
+              </div>
+            )}
+
             {error && (
               <div
                 role="alert"
@@ -153,6 +163,15 @@ export function ResetPasswordForm({
   const [formError, setFormError] = useState<string | null>(
     errorCode ? "This password reset link is invalid or has expired." : null
   );
+  const redirectTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (redirectTimerRef.current !== null) {
+        window.clearTimeout(redirectTimerRef.current);
+      }
+    };
+  }, []);
 
   const missingToken = !token || Boolean(errorCode);
 
@@ -193,7 +212,7 @@ export function ResetPasswordForm({
       }
 
       setDone(true);
-      setTimeout(() => {
+      redirectTimerRef.current = window.setTimeout(() => {
         router.push("/login?reset=1");
       }, 1500);
     } catch {
@@ -278,8 +297,9 @@ export function ResetPasswordForm({
                 <button
                   type="button"
                   onClick={() => setShowPassword((prev) => !prev)}
-                  aria-label={showPassword ? "Hide password" : "Show password"}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1 text-ink-400 hover:text-navy-900"
+                  aria-pressed={showPassword}
+                  aria-label={showPassword ? "Hide passwords" : "Show passwords"}
+                  className="absolute right-1.5 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-lg text-ink-500 hover:bg-surface-subtle hover:text-navy-900"
                 >
                   {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                 </button>

@@ -116,13 +116,13 @@ export default function LandingPage() {
             <h1 className="mt-6 text-4xl font-extrabold leading-[1.08] tracking-tight sm:text-5xl lg:text-[54px]">
               One calm hub for{" "}
               <span className="bg-gradient-to-r from-sky-soft-200 via-sky-soft-300 to-royal-500 bg-clip-text text-transparent">
-                rent, splits, bills &amp; chores.
+                rent, splits, bills &amp; tasks.
               </span>
             </h1>
 
             <p className="mt-5 max-w-xl text-base leading-relaxed text-sky-soft-100/80 sm:text-lg">
               RoomieFlow replaces messy WhatsApp threads and spreadsheets with accurate ₹ INR
-              bill splitting, automated rent reminders, fair chore rotation, and smart
+              bill splitting, automated rent reminders, fair household task rotation, and smart
               household insights — crafted for college students and young professionals.
             </p>
 
@@ -465,8 +465,8 @@ export default function LandingPage() {
             Ready to bring calm to your shared flat?
           </h2>
           <p className="mx-auto mt-3 max-w-xl text-base text-sky-soft-100/80">
-            Explore the full Phase 0 interactive RoomieFlow shell right now with realistic
-            sample data and clean empty states.
+            Explore the full RoomieFlow workspace with accurate rupee splitting,
+            recurring bills, household tasks, and live settlement tracking.
           </p>
           <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
             <Link

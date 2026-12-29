@@ -49,6 +49,7 @@ vi.mock("next/link", () => ({
     void _prefetch;
     return React.createElement("a", { href, ...props }, children);
   },
+  useLinkStatus: () => ({ pending: false }),
 }));
 
 const mockGetVerifiedSession = vi.fn();

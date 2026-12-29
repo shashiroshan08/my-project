@@ -1,12 +1,21 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { X } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
 
 export function MarketingMobileMenu({ triggerIcon }: { triggerIcon: React.ReactNode }) {
   const [open, setOpen] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [open]);
 
   return (
     <div className="md:hidden">
@@ -21,7 +30,13 @@ export function MarketingMobileMenu({ triggerIcon }: { triggerIcon: React.ReactN
       </button>
 
       {open && (
-        <div className="absolute inset-x-0 top-16 border-b border-navy-800 bg-navy-900 px-4 pb-5 pt-3 shadow-xl">
+        <>
+          <div
+            className="fixed inset-0 top-16 z-30 bg-navy-950/35"
+            aria-hidden="true"
+            onClick={() => setOpen(false)}
+          />
+          <div className="absolute inset-x-0 top-full z-40 border-b border-navy-800 bg-navy-900 px-4 pb-5 pt-3 shadow-xl">
           <nav className="flex flex-col gap-1 text-sm font-medium text-sky-soft-100">
             {[
               { href: "#features", label: "Features" },
@@ -58,7 +73,8 @@ export function MarketingMobileMenu({ triggerIcon }: { triggerIcon: React.ReactN
               Open Workspace
             </Link>
           </div>
-        </div>
+          </div>
+        </>
       )}
     </div>
   );

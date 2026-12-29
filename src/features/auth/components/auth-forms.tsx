@@ -276,8 +276,9 @@ export function LoginForm({
                 type="button"
                 onClick={() => setShowPassword((prev) => !prev)}
                 disabled={!authConfigured || submitting}
+                aria-pressed={showPassword}
                 aria-label={showPassword ? "Hide password" : "Show password"}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1 text-ink-400 hover:text-navy-900 disabled:pointer-events-none disabled:opacity-40"
+                className="absolute right-1 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-lg text-ink-500 hover:bg-surface-subtle hover:text-navy-900 disabled:pointer-events-none disabled:opacity-40"
               >
                 {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
               </button>
@@ -480,8 +481,9 @@ export function SignupForm({
                 type="button"
                 onClick={() => setShowPassword((prev) => !prev)}
                 disabled={!authConfigured || submitting}
+                aria-pressed={showPassword}
                 aria-label={showPassword ? "Hide password" : "Show password"}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1 text-ink-400 hover:text-navy-900 disabled:pointer-events-none disabled:opacity-40"
+                className="absolute right-1 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-lg text-ink-500 hover:bg-surface-subtle hover:text-navy-900 disabled:pointer-events-none disabled:opacity-40"
               >
                 {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
               </button>

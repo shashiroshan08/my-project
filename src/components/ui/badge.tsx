@@ -7,10 +7,10 @@ const badgeClasses: Record<BadgeVariant, string> = {
   default: "bg-sky-soft-50 text-royal-800 border-sky-soft-200",
   royal: "bg-royal-700 text-white border-royal-700",
   navy: "bg-navy-900 text-sky-soft-100 border-navy-800",
-  success: "bg-success-50 text-success-600 border-success-100",
-  warning: "bg-warning-50 text-warning-600 border-warning-100",
-  danger: "bg-danger-50 text-danger-600 border-danger-100",
-  muted: "bg-surface-subtle text-ink-500 border-border",
+  success: "bg-success-50 text-success-700 border-success-200",
+  warning: "bg-warning-50 text-warning-700 border-warning-100",
+  danger: "bg-danger-50 text-danger-700 border-danger-100",
+  muted: "bg-surface-subtle text-ink-600 border-border",
 };
 
 export interface BadgeProps extends React.HTMLAttributes<HTMLSpanElement> {

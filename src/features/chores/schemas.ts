@@ -21,6 +21,7 @@ export const choreCompletionExpenseSchema = z.object({
     .optional(),
   amountRupees: z.string().trim().min(1, "Enter an expense amount"),
   category: z.enum(EXPENSE_CATEGORIES).default("OTHER"),
+  paidByUserId: z.string().trim().min(1).max(100).optional(),
   participantIds: z.array(z.string().trim().min(1).max(100)).optional(),
 });
 
