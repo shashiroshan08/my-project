@@ -11,6 +11,10 @@ import {
   evaluateOAuthAccountLink,
 } from "@/lib/auth/account-linking";
 import {
+  buildTrustedOrigins,
+  MOBILE_APP_SCHEME,
+} from "@/lib/auth/trusted-origins";
+import {
   getEmailProvider,
   shouldEnforceEmailVerification,
 } from "@/lib/email/provider";
@@ -25,7 +29,7 @@ import {
 } from "@/lib/security/rate-limit";
 
 export const AUTH_COOKIE_PREFIX = "roomieflow";
-export const MOBILE_APP_SCHEME = "roomieflow://";
+export { MOBILE_APP_SCHEME };
 
 /**
  * Seeds idempotent real onboarding notifications for newly created accounts.
@@ -83,7 +87,11 @@ function createAuthInstance() {
     appName: "RoomieFlow",
     baseURL: env.BETTER_AUTH_URL,
     secret: env.BETTER_AUTH_SECRET,
-    trustedOrigins: [env.BETTER_AUTH_URL, MOBILE_APP_SCHEME],
+    trustedOrigins: buildTrustedOrigins({
+      baseUrl: env.BETTER_AUTH_URL,
+      nodeEnv: process.env.NODE_ENV,
+      vercelEnv: process.env.VERCEL_ENV,
+    }),
     database: drizzleAdapter(db, {
       provider: "pg",
       schema: {

@@ -139,8 +139,9 @@ describe("/api/v1 security invariants & auth compatibility", () => {
       "utf8"
     );
     expect(authSource).toContain('import { expo } from "@better-auth/expo";');
-    expect(authSource).toContain('export const MOBILE_APP_SCHEME = "roomieflow://";');
-    expect(authSource).toContain("trustedOrigins: [env.BETTER_AUTH_URL, MOBILE_APP_SCHEME]");
+    expect(authSource).toContain("MOBILE_APP_SCHEME");
+    expect(authSource).toContain("buildTrustedOrigins({");
+    expect(authSource).toContain("vercelEnv: process.env.VERCEL_ENV");
     expect(authSource).toContain("plugins: [nextCookies(), expo()]");
     expect(authSource).toContain("httpOnly: true");
     expect(authSource).toContain('sameSite: "lax"');
