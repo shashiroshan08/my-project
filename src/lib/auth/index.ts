@@ -280,7 +280,8 @@ function createAuthInstance() {
         secure: isProduction,
       },
     },
-    plugins: [nextCookies(), expo()],
+    // Put `nextCookies()` last so hooks from `expo()` forward all Set-Cookie headers cleanly.
+    plugins: [expo(), nextCookies()],
   });
 }
 

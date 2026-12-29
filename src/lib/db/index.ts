@@ -43,7 +43,7 @@ export function getDb(): RoomieFlowDb {
       // while preventing queueing on parallel Dashboard reads (previously starved at max: 5).
       max: process.env.NODE_ENV === "production" ? 8 : 3,
       idle_timeout: 20,
-      connect_timeout: 15,
+      connect_timeout: 20,
       prepare: false, // Safe with Neon PgBouncer transaction pooler
     });
 
