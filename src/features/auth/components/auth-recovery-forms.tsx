@@ -1,0 +1,380 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import {
+  AlertCircle,
+  ArrowLeft,
+  ArrowRight,
+  CheckCircle2,
+  Eye,
+  EyeOff,
+  Loader2,
+  MailCheck,
+} from "lucide-react";
+import { authClient } from "@/lib/auth/client";
+import { Card, CardContent } from "@/components/ui/card";
+import { Input, Label } from "@/components/ui/input";
+import { Button, buttonVariants } from "@/components/ui/button";
+
+export function ForgotPasswordForm({ authConfigured }: { authConfigured: boolean }) {
+  const [email, setEmail] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const handleSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setError(null);
+
+    const normalized = email.trim().toLowerCase();
+    if (!normalized || !normalized.includes("@")) {
+      setError("Enter a valid email address.");
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const redirectTo = `${window.location.origin}/reset-password`;
+      await authClient.requestPasswordReset({
+        email: normalized,
+        redirectTo,
+      });
+      // Always show the same confirmation message to prevent email enumeration.
+      setSubmitted(true);
+    } catch {
+      setError("Could not process your request right now. Please try again.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <Card className="shadow-[var(--shadow-elevated)]">
+      <CardContent className="p-6 sm:p-8">
+        <h2 className="text-2xl font-extrabold tracking-tight text-navy-900">
+          Reset your password
+        </h2>
+        <p className="mt-1 text-sm text-ink-500">
+          Enter your email and we&apos;ll send a link to choose a new password.
+        </p>
+
+        {submitted ? (
+          <div className="mt-6 space-y-5">
+            <div
+              role="status"
+              className="flex items-start gap-2.5 rounded-xl border border-success-100 bg-success-50 p-4 text-xs leading-relaxed text-success-600"
+            >
+              <MailCheck className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>
+                If an account matches <strong>{email.trim().toLowerCase()}</strong>, we&apos;ve
+                sent password reset instructions. The link expires in 30 minutes.
+              </span>
+            </div>
+            <Link
+              href="/login"
+              className={buttonVariants({ variant: "outline", className: "h-11 w-full" })}
+            >
+              <ArrowLeft className="h-4 w-4" />
+              Back to Sign In
+            </Link>
+          </div>
+        ) : (
+          <form onSubmit={handleSubmit} className="mt-6 space-y-4" noValidate>
+            {error && (
+              <div
+                role="alert"
+                className="flex items-start gap-2.5 rounded-xl border border-danger-100 bg-danger-50 p-3 text-xs font-medium text-danger-600"
+              >
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>{error}</span>
+              </div>
+            )}
+
+            <div>
+              <Label htmlFor="forgot-email">Email address</Label>
+              <Input
+                id="forgot-email"
+                type="email"
+                autoComplete="email"
+                placeholder="arjun@example.in"
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+                disabled={!authConfigured || submitting}
+                required
+              />
+            </div>
+
+            <Button
+              type="submit"
+              className="h-11 w-full"
+              disabled={!authConfigured || submitting}
+            >
+              {submitting ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Sending link...
+                </>
+              ) : (
+                <>
+                  Send Reset Link
+                  <ArrowRight className="h-4 w-4" />
+                </>
+              )}
+            </Button>
+
+            <p className="pt-2 text-center text-xs text-ink-500">
+              Remembered your password?{" "}
+              <Link href="/login" className="font-semibold text-royal-700 hover:underline">
+                Sign in
+              </Link>
+            </p>
+          </form>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+export function ResetPasswordForm({
+  token,
+  errorCode,
+}: {
+  token?: string;
+  errorCode?: string;
+}) {
+  const router = useRouter();
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [done, setDone] = useState(false);
+  const [formError, setFormError] = useState<string | null>(
+    errorCode ? "This password reset link is invalid or has expired." : null
+  );
+
+  const missingToken = !token || Boolean(errorCode);
+
+  const handleSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setFormError(null);
+
+    if (!token) {
+      setFormError("This reset link is missing a token. Request a new link.");
+      return;
+    }
+
+    if (password.length < 8) {
+      setFormError("Password must be at least 8 characters long.");
+      return;
+    }
+    if (password.length > 128) {
+      setFormError("Password must be 128 characters or fewer.");
+      return;
+    }
+    if (password !== confirmPassword) {
+      setFormError("Passwords do not match.");
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const { error } = await authClient.resetPassword({
+        newPassword: password,
+        token,
+      });
+
+      if (error) {
+        setFormError(
+          "This reset link is invalid or has expired. Request a fresh link and try again."
+        );
+        return;
+      }
+
+      setDone(true);
+      setTimeout(() => {
+        router.push("/login?reset=1");
+      }, 1500);
+    } catch {
+      setFormError("Could not reset your password right now. Please try again.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <Card className="shadow-[var(--shadow-elevated)]">
+      <CardContent className="p-6 sm:p-8">
+        <h2 className="text-2xl font-extrabold tracking-tight text-navy-900">
+          Choose a new password
+        </h2>
+        <p className="mt-1 text-sm text-ink-500">
+          Use at least 8 characters. All existing sessions will be signed out.
+        </p>
+
+        {done ? (
+          <div className="mt-6 space-y-5">
+            <div
+              role="status"
+              className="flex items-start gap-2.5 rounded-xl border border-success-100 bg-success-50 p-4 text-xs text-success-600"
+            >
+              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>Your password has been updated. Redirecting you to Sign In...</span>
+            </div>
+            <Link
+              href="/login"
+              className={buttonVariants({ variant: "primary", className: "h-11 w-full" })}
+            >
+              Go to Sign In
+              <ArrowRight className="h-4 w-4" />
+            </Link>
+          </div>
+        ) : missingToken ? (
+          <div className="mt-6 space-y-4">
+            <div
+              role="alert"
+              className="flex items-start gap-2.5 rounded-xl border border-danger-100 bg-danger-50 p-4 text-xs text-danger-600"
+            >
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>
+                {formError ??
+                  "This password reset link is invalid or has expired. Please request a new one."}
+              </span>
+            </div>
+            <Link
+              href="/forgot-password"
+              className={buttonVariants({ variant: "primary", className: "h-11 w-full" })}
+            >
+              Request a New Reset Link
+            </Link>
+          </div>
+        ) : (
+          <form onSubmit={handleSubmit} className="mt-6 space-y-4" noValidate>
+            {formError && (
+              <div
+                role="alert"
+                className="flex items-start gap-2.5 rounded-xl border border-danger-100 bg-danger-50 p-3 text-xs font-medium text-danger-600"
+              >
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>{formError}</span>
+              </div>
+            )}
+
+            <div>
+              <Label htmlFor="reset-password">New password</Label>
+              <div className="relative">
+                <Input
+                  id="reset-password"
+                  type={showPassword ? "text" : "password"}
+                  autoComplete="new-password"
+                  placeholder="Minimum 8 characters"
+                  className="pr-10"
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                  disabled={submitting}
+                  required
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1 text-ink-400 hover:text-navy-900"
+                >
+                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+              </div>
+            </div>
+
+            <div>
+              <Label htmlFor="reset-confirm">Confirm new password</Label>
+              <Input
+                id="reset-confirm"
+                type={showPassword ? "text" : "password"}
+                autoComplete="new-password"
+                placeholder="Re-enter your password"
+                value={confirmPassword}
+                onChange={(event) => setConfirmPassword(event.target.value)}
+                disabled={submitting}
+                required
+              />
+            </div>
+
+            <Button type="submit" className="h-11 w-full" disabled={submitting}>
+              {submitting ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Updating password...
+                </>
+              ) : (
+                <>
+                  Update Password
+                  <ArrowRight className="h-4 w-4" />
+                </>
+              )}
+            </Button>
+          </form>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+export function VerifyEmailStatus({
+  verified,
+  errorCode,
+}: {
+  verified: boolean;
+  errorCode?: string;
+}) {
+  const isError = Boolean(errorCode) && !verified;
+
+  return (
+    <Card className="shadow-[var(--shadow-elevated)]">
+      <CardContent className="space-y-5 p-6 text-center sm:p-8">
+        <div
+          className={`mx-auto flex h-12 w-12 items-center justify-center rounded-2xl ${
+            isError
+              ? "bg-danger-50 text-danger-600"
+              : verified
+                ? "bg-success-50 text-success-600"
+                : "bg-sky-soft-50 text-royal-700"
+          }`}
+        >
+          {isError ? (
+            <AlertCircle className="h-6 w-6" />
+          ) : verified ? (
+            <CheckCircle2 className="h-6 w-6" />
+          ) : (
+            <MailCheck className="h-6 w-6" />
+          )}
+        </div>
+
+        <div>
+          <h2 className="text-2xl font-extrabold tracking-tight text-navy-900">
+            {isError
+              ? "Verification link invalid"
+              : verified
+                ? "Email verified"
+                : "Check your inbox"}
+          </h2>
+          <p className="mt-2 text-sm leading-relaxed text-ink-500">
+            {isError
+              ? "This verification link has expired or was already used. Sign in and request a fresh link from the dashboard banner or Settings."
+              : verified
+                ? "Thanks for verifying your email address. Your RoomieFlow account is ready to go."
+                : "We sent a verification link to your email address. Open it within 1 hour to confirm your account."}
+          </p>
+        </div>
+
+        <Link
+          href={verified ? "/dashboard" : "/login"}
+          className={buttonVariants({ variant: "primary", className: "h-11 w-full" })}
+        >
+          {verified ? "Continue to Dashboard" : "Go to Sign In"}
+          <ArrowRight className="h-4 w-4" />
+        </Link>
+      </CardContent>
+    </Card>
+  );
+}

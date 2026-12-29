@@ -1,26 +1,118 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  /* Brand Palette: Dark Navy, Royal Blue, White, Light Blue */
+  --color-navy-950: #060d1f;
+  --color-navy-900: #0b1530;
+  --color-navy-850: #0e1a3b;
+  --color-navy-800: #112046;
+  --color-navy-700: #1a2f61;
+  --color-navy-600: #28427d;
+
+  --color-royal-900: #1e3a8a;
+  --color-royal-800: #1e40af;
+  --color-royal-700: #1d4ed8;
+  --color-royal-600: #2563eb;
+  --color-royal-500: #3b82f6;
+
+  --color-sky-soft-400: #60a5fa;
+  --color-sky-soft-300: #93c5fd;
+  --color-sky-soft-200: #bfdbfe;
+  --color-sky-soft-100: #dbeafe;
+  --color-sky-soft-50: #eff6ff;
+
+  /* Neutrals */
+  --color-surface: #ffffff;
+  --color-surface-muted: #f8fafc;
+  --color-surface-subtle: #f1f5f9;
+  --color-border: #e2e8f0;
+  --color-border-strong: #cbd5e1;
+
+  --color-ink-900: #0b1530;
+  --color-ink-700: #334155;
+  --color-ink-500: #64748b;
+  --color-ink-400: #94a3b8;
+
+  /* Semantic */
+  --color-success-600: #059669;
+  --color-success-100: #d1fae5;
+  --color-success-50: #ecfdf5;
+
+  --color-warning-600: #d97706;
+  --color-warning-100: #fef3c7;
+  --color-warning-50: #fffbeb;
+
+  --color-danger-600: #dc2626;
+  --color-danger-100: #fee2e2;
+  --color-danger-50: #fef2f2;
+
+  /* Typography */
+  --font-sans: var(--font-plus-jakarta-sans), system-ui, -apple-system, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, monospace;
+
+  /* Shadows */
+  --shadow-card: 0 1px 2px 0 rgba(11, 21, 48, 0.04), 0 4px 12px -2px rgba(11, 21, 48, 0.05);
+  --shadow-elevated: 0 12px 32px -8px rgba(11, 21, 48, 0.14), 0 4px 10px -2px rgba(11, 21, 48, 0.06);
+  --shadow-glow-royal: 0 8px 24px -6px rgba(29, 78, 216, 0.45);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+:root {
+  color-scheme: light;
+}
+
+html {
+  scroll-behavior: smooth;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background-color: var(--color-surface-muted);
+  color: var(--color-ink-900);
+  font-family: var(--font-sans);
+  overflow-x: hidden;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Subtle dot pattern for hero and visual panels */
+.bg-navy-grid {
+  background-color: #0b1530;
+  background-image:
+    radial-gradient(circle at 20% 20%, rgba(29, 78, 216, 0.34), transparent 45%),
+    radial-gradient(circle at 82% 18%, rgba(96, 165, 250, 0.18), transparent 38%),
+    linear-gradient(rgba(147, 197, 253, 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(147, 197, 253, 0.05) 1px, transparent 1px);
+  background-size: auto, auto, 40px 40px, 40px 40px;
+}
+
+.bg-light-grid {
+  background-color: #ffffff;
+  background-image:
+    linear-gradient(rgba(29, 78, 216, 0.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(29, 78, 216, 0.035) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+
+/* Refined focus styles for keyboard accessibility */
+:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+/* Clean custom scrollbars */
+.scrollbar-subtle {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.45) transparent;
+}
+.scrollbar-subtle::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.scrollbar-subtle::-webkit-scrollbar-track {
+  background: transparent;
+}
+.scrollbar-subtle::-webkit-scrollbar-thumb {
+  background-color: rgba(148, 163, 184, 0.45);
+  border-radius: 9999px;
 }

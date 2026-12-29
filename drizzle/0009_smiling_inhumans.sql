@@ -1,0 +1,1 @@
+ALTER TABLE "rate_limit" ALTER COLUMN "expires_at" SET DEFAULT now();

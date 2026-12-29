@@ -1,0 +1,1 @@
+ALTER TYPE "public"."bill_cycle_status" ADD VALUE 'DUE_TODAY' BEFORE 'OVERDUE';

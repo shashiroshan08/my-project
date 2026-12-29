@@ -1,0 +1,104 @@
+import crypto from "node:crypto";
+import { expect, test } from "@playwright/test";
+
+test.describe("Phase 6 security headers, CSP & auth lifecycle", () => {
+  test("serves hardened security headers and CSP with zero violations on public pages", async ({
+    page,
+    request,
+  }) => {
+    const violations: string[] = [];
+    page.on("pageerror", (err) => violations.push(`pageerror: ${err.message}`));
+    page.on("console", (msg) => {
+      if (msg.type() === "error" || msg.text().toLowerCase().includes("content security policy")) {
+        violations.push(`console(${msg.type()}): ${msg.text()}`);
+      }
+    });
+
+    for (const route of ["/", "/login", "/signup", "/forgot-password", "/verify-email"]) {
+      const res = await page.goto(route, { waitUntil: "networkidle" });
+      expect(res, `Response missing for ${route}`).not.toBeNull();
+      const headers = res!.headers();
+
+      expect(headers["x-content-type-options"]).toBe("nosniff");
+      expect(headers["x-frame-options"]).toBe("DENY");
+      expect(headers["referrer-policy"]).toBe("strict-origin-when-cross-origin");
+      expect(headers["cross-origin-opener-policy"]).toBe("same-origin-allow-popups");
+      expect(headers["cross-origin-resource-policy"]).toBe("same-origin");
+
+      const csp =
+        headers["content-security-policy"] ||
+        headers["content-security-policy-report-only"] ||
+        "";
+      expect(csp, `CSP header missing for ${route}`).toContain("script-src 'self' 'nonce-");
+      expect(csp).toContain("frame-ancestors 'none'");
+      expect(csp).not.toContain("script-src 'self' 'unsafe-inline'");
+    }
+
+    // Protected route redirects cleanly
+    await page.goto("/dashboard");
+    await expect(page).toHaveURL(/\/login\?next=%2Fdashboard/);
+
+    // Health and export API headers
+    const health = await request.get("/api/health");
+    expect(health.status()).toBe(200);
+    expect(health.headers()["cache-control"]).toContain("no-store");
+
+    const exp = await request.get("/api/exports/expenses?roomId=test");
+    expect(exp.status()).toBe(401);
+
+    expect(violations, `Violations found:\n${violations.join("\n")}`).toEqual([]);
+  });
+
+  test("forgot-password shows identical anti-enumeration confirmation", async ({ page }) => {
+    await page.goto("/forgot-password");
+    await page.fill("#forgot-email", "nobody-exists@example.in");
+    await page.getByRole("button", { name: /send reset link/i }).click();
+    await expect(page.getByRole("status")).toContainText("If an account matches");
+  });
+
+  test("full signup -> dashboard -> unverified banner -> settings -> delete temp account", async ({
+    page,
+  }) => {
+    const violations: string[] = [];
+    page.on("console", (msg) => {
+      if (msg.text().toLowerCase().includes("content security policy")) {
+        violations.push(msg.text());
+      }
+    });
+
+    const unique = crypto.randomUUID().slice(0, 8);
+    const email = `e2e-${unique}@test.roomieflow.local`;
+    const password = `TestPass!${unique}`;
+
+    await page.goto("/signup");
+    await page.fill("#signup-name", "E2E Temp User");
+    await page.fill("#signup-email", email);
+    await page.fill("#signup-password", password);
+    await page.getByRole("button", { name: /create account/i }).click();
+
+    await expect(page).toHaveURL(/\/dashboard/, { timeout: 20_000 });
+    await expect(page.getByText(/verify your email/i)).toBeVisible();
+
+    // Check analytics & assistant routes render cleanly under CSP
+    await page.goto("/analytics", { waitUntil: "networkidle" });
+    await page.goto("/assistant", { waitUntil: "networkidle" });
+    await page.goto("/settings", { waitUntil: "networkidle" });
+
+    await expect(page.getByText("Unverified")).toBeVisible();
+    await expect(page.getByText("Danger Zone")).toBeVisible();
+
+    // Delete the temp account via the real UI flow
+    await page.getByRole("button", { name: /^delete account$/i }).click();
+    await page.fill("#del-password", password);
+    await page.fill("#del-confirm", "DELETE");
+    await page.getByRole("button", { name: /permanently delete/i }).click();
+
+    await expect(page).toHaveURL(/\/\?accountDeleted=1/, { timeout: 20_000 });
+
+    // Old protected route redirects back to login
+    await page.goto("/dashboard");
+    await expect(page).toHaveURL(/\/login/);
+
+    expect(violations, `CSP violations:\n${violations.join("\n")}`).toEqual([]);
+  });
+});

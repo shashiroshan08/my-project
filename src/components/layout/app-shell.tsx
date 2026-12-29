@@ -1,0 +1,581 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import {
+  BarChart3,
+  Bell,
+  CalendarClock,
+  ChevronDown,
+  ClipboardCheck,
+  Home,
+  Info,
+  LayoutDashboard,
+  LogOut,
+  Menu,
+  Plus,
+  ReceiptIndianRupee,
+  Scale,
+  Settings,
+  Sparkles,
+  Users,
+  X,
+} from "lucide-react";
+import { RoomieFlowLogo } from "@/components/layout/logo";
+import { Avatar } from "@/components/ui/avatar";
+import { Button } from "@/components/ui/button";
+import { ExpenseFormModal } from "@/features/expenses/components/expense-form-modal";
+import { authClient } from "@/lib/auth/client";
+import { setActiveRoomAction } from "@/features/rooms/actions";
+import type { ExpenseMemberOptionDTO } from "@/lib/dal/expenses";
+import type { UserProfileDTO } from "@/lib/dal/profile";
+import type { UserRoomSummaryDTO } from "@/lib/dal/rooms";
+import { getCurrentUser } from "@/lib/mock-data";
+import { cn } from "@/lib/utils";
+
+interface NavItem {
+  href: string;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+  badge?: string;
+}
+
+const PRIMARY_NAV: NavItem[] = [
+  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
+  { href: "/rooms", label: "Rooms & Members", icon: Users },
+  { href: "/expenses", label: "Expenses", icon: ReceiptIndianRupee },
+  { href: "/expenses/balances", label: "Balances", icon: Scale },
+  { href: "/bills", label: "Rent & Bills", icon: CalendarClock },
+  { href: "/chores", label: "Household Tasks", icon: ClipboardCheck },
+];
+
+const INTELLIGENCE_NAV: NavItem[] = [
+  { href: "/assistant", label: "Smart Assistant", icon: Sparkles, badge: "New" },
+  { href: "/analytics", label: "Analytics", icon: BarChart3 },
+  { href: "/notifications", label: "Notifications", icon: Bell },
+  { href: "/settings", label: "Settings", icon: Settings },
+];
+
+const MOBILE_BOTTOM_NAV = [
+  { href: "/dashboard", label: "Home", icon: Home },
+  { href: "/expenses", label: "Expenses", icon: ReceiptIndianRupee },
+  { href: "/bills", label: "Bills", icon: CalendarClock },
+  { href: "/chores", label: "Tasks", icon: ClipboardCheck },
+];
+
+interface AppShellProps {
+  children: React.ReactNode;
+  currentUser: UserProfileDTO | null;
+  authConfigured: boolean;
+  unreadNotificationCount: number;
+  rooms: UserRoomSummaryDTO[];
+  activeRoomId: string | null;
+  activeRoomMembers: ExpenseMemberOptionDTO[];
+}
+
+export function AppShell({
+  children,
+  currentUser,
+  authConfigured,
+  unreadNotificationCount,
+  rooms,
+  activeRoomId,
+  activeRoomMembers,
+}: AppShellProps) {
+  const pathname = usePathname();
+  const router = useRouter();
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [roomDropdownOpen, setRoomDropdownOpen] = useState(false);
+  const [switchingRoom, setSwitchingRoom] = useState(false);
+  const [expenseOpen, setExpenseOpen] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+  const [signOutError, setSignOutError] = useState<string | null>(null);
+  const [resendingVerify, setResendingVerify] = useState(false);
+  const [verifyNotice, setVerifyNotice] = useState<string | null>(null);
+
+  const handleResendVerification = async () => {
+    if (!currentUser?.email || resendingVerify) return;
+    setResendingVerify(true);
+    setVerifyNotice(null);
+    try {
+      const { error } = await authClient.sendVerificationEmail({
+        email: currentUser.email,
+        callbackURL: "/verify-email?verified=1",
+      });
+      setVerifyNotice(
+        error
+          ? "Could not send verification email right now. Please try again shortly."
+          : "Verification link sent. Check your inbox (and spam folder)."
+      );
+    } catch {
+      setVerifyNotice("Could not reach the authentication server. Please try again.");
+    } finally {
+      setResendingVerify(false);
+    }
+  };
+
+  const fallbackUser = getCurrentUser();
+  const displayName = currentUser?.name ?? fallbackUser.name;
+  const displaySub = currentUser?.upiId || currentUser?.email || fallbackUser.upiId;
+  const activeRoom = rooms.find((room) => room.id === activeRoomId) ?? rooms[0] ?? null;
+  const unreadCount = unreadNotificationCount;
+
+  const handleSelectRoom = async (roomId: string) => {
+    setRoomDropdownOpen(false);
+    if (switchingRoom || roomId === activeRoom?.id) return;
+    setSwitchingRoom(true);
+    try {
+      await setActiveRoomAction(roomId);
+      router.refresh();
+    } finally {
+      setSwitchingRoom(false);
+    }
+  };
+
+  const isActive = (href: string) => {
+    if (href === "/expenses") return pathname === "/expenses";
+    return pathname === href || pathname.startsWith(`${href}/`);
+  };
+
+  const handleSignOut = async () => {
+    if (signingOut) return;
+    setSigningOut(true);
+    setSignOutError(null);
+    try {
+      const { error } = await authClient.signOut();
+      if (error) {
+        setSignOutError("Could not sign out cleanly. Please try again.");
+        return;
+      }
+      router.push("/login");
+      router.refresh();
+    } catch {
+      setSignOutError("Could not reach the authentication server. Please try again.");
+    } finally {
+      setSigningOut(false);
+    }
+  };
+
+  const renderNavSection = (title: string, items: NavItem[], onNavigate?: () => void) => (
+    <div>
+      <p className="mb-2 px-3 text-[10px] font-bold uppercase tracking-widest text-sky-soft-300/55">
+        {title}
+      </p>
+      <div className="space-y-1">
+        {items.map((item) => {
+          const active = isActive(item.href);
+          return (
+            <Link
+              key={item.href}
+              href={item.href}
+              onClick={onNavigate}
+              className={cn(
+                "group flex items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-sm font-semibold transition-all",
+                active
+                  ? "bg-royal-700 text-white shadow-[0_6px_18px_-8px_rgba(37,99,235,0.7)]"
+                  : "text-sky-soft-100/80 hover:bg-navy-800 hover:text-white"
+              )}
+            >
+              <span className="flex min-w-0 items-center gap-3">
+                <item.icon
+                  className={cn(
+                    "h-4 w-4 shrink-0",
+                    active ? "text-white" : "text-sky-soft-300/75 group-hover:text-sky-soft-200"
+                  )}
+                />
+                <span className="truncate">{item.label}</span>
+              </span>
+              {item.badge && (
+                <span
+                  className={cn(
+                    "rounded-full px-2 py-0.5 text-[10px] font-bold",
+                    active ? "bg-white/20 text-white" : "bg-sky-soft-400/15 text-sky-soft-300"
+                  )}
+                >
+                  {item.badge}
+                </span>
+              )}
+              {item.href === "/notifications" && unreadCount > 0 && (
+                <span className="rounded-full bg-royal-500 px-2 py-0.5 text-[10px] font-bold text-white tabular-nums">
+                  {unreadCount}
+                </span>
+              )}
+            </Link>
+          );
+        })}
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="flex min-h-screen bg-surface-muted">
+      {/* Desktop Sidebar */}
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-66 flex-col border-r border-navy-800 bg-navy-900 lg:flex">
+        <div className="flex h-16 items-center justify-between border-b border-navy-800/80 px-5">
+          <Link href="/" aria-label="RoomieFlow home">
+            <RoomieFlowLogo variant="light" size="md" />
+          </Link>
+        </div>
+
+        {/* Room Switcher */}
+        <div className="relative px-3.5 pt-4">
+          <button
+            type="button"
+            onClick={() => setRoomDropdownOpen((prev) => !prev)}
+            className="flex w-full items-center justify-between gap-2 rounded-xl border border-navy-700 bg-navy-800/90 px-3 py-2.5 text-left transition-colors hover:border-royal-500/60"
+          >
+            <div className="min-w-0">
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-sky-soft-300/75">
+                Active Flat
+              </p>
+              <p className="truncate text-sm font-bold text-white">
+                {activeRoom ? activeRoom.name : "No flat yet"}
+              </p>
+            </div>
+            <ChevronDown className="h-4 w-4 shrink-0 text-sky-soft-300" />
+          </button>
+
+          {roomDropdownOpen && (
+            <div className="absolute left-3.5 right-3.5 top-full z-40 mt-1.5 rounded-xl border border-navy-700 bg-navy-850 p-1.5 shadow-2xl">
+              {rooms.length === 0 ? (
+                <Link
+                  href="/rooms"
+                  onClick={() => setRoomDropdownOpen(false)}
+                  className="flex w-full flex-col rounded-lg px-3 py-2 text-left text-sky-soft-100/85 hover:bg-navy-800"
+                >
+                  <span className="text-xs font-bold text-white">Create or join a flat</span>
+                  <span className="text-[11px] text-sky-soft-300/75">
+                    Open Rooms &amp; Members
+                  </span>
+                </Link>
+              ) : (
+                <>
+                  {rooms.map((room) => (
+                    <button
+                      key={room.id}
+                      type="button"
+                      disabled={switchingRoom}
+                      onClick={() => void handleSelectRoom(room.id)}
+                      className={cn(
+                        "flex w-full flex-col rounded-lg px-3 py-2 text-left transition-colors cursor-pointer",
+                        room.id === activeRoom?.id
+                          ? "bg-royal-700/30 text-white"
+                          : "text-sky-soft-100/80 hover:bg-navy-800"
+                      )}
+                    >
+                      <span className="text-xs font-bold">{room.name}</span>
+                      <span className="text-[11px] text-sky-soft-300/75">
+                        {room.type} · {room.city}
+                      </span>
+                    </button>
+                  ))}
+                  <Link
+                    href="/rooms"
+                    onClick={() => setRoomDropdownOpen(false)}
+                    className="mt-1 block rounded-lg border-t border-navy-700/80 px-3 pt-2 pb-1 text-[11px] font-semibold text-sky-soft-300 hover:text-white"
+                  >
+                    Manage all rooms →
+                  </Link>
+                </>
+              )}
+            </div>
+          )}
+        </div>
+
+        <nav className="scrollbar-subtle flex-1 space-y-6 overflow-y-auto px-3.5 py-5">
+          {renderNavSection("Living & Money", PRIMARY_NAV)}
+          {renderNavSection("Insights & Account", INTELLIGENCE_NAV)}
+        </nav>
+
+        <div className="border-t border-navy-800/80 p-3.5">
+          <div className="flex items-center gap-2">
+            <Link
+              href="/settings"
+              className="flex min-w-0 flex-1 items-center gap-3 rounded-xl px-2 py-2 transition-colors hover:bg-navy-800"
+            >
+              <Avatar
+                name={displayName}
+                size="sm"
+                colorClass="bg-royal-600 text-white ring-navy-800"
+              />
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-xs font-bold text-white">{displayName}</p>
+                <p className="truncate text-[11px] text-sky-soft-300/70">{displaySub}</p>
+              </div>
+            </Link>
+            {authConfigured && currentUser && (
+              <button
+                type="button"
+                onClick={() => void handleSignOut()}
+                disabled={signingOut}
+                title="Sign out"
+                aria-label="Sign out"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-sky-soft-300/80 transition-colors hover:bg-navy-800 hover:text-white cursor-pointer"
+              >
+                <LogOut className="h-4 w-4" />
+              </button>
+            )}
+          </div>
+        </div>
+      </aside>
+
+      {/* Mobile Slide-over Drawer */}
+      {mobileMenuOpen && (
+        <div className="fixed inset-0 z-50 lg:hidden">
+          <div
+            className="fixed inset-0 bg-navy-950/60 backdrop-blur-[2px]"
+            onClick={() => setMobileMenuOpen(false)}
+            aria-hidden="true"
+          />
+          <aside className="relative z-10 flex h-full w-72 max-w-[85vw] flex-col bg-navy-900 shadow-2xl">
+            <div className="flex h-16 items-center justify-between border-b border-navy-800 px-4">
+              <RoomieFlowLogo variant="light" size="md" />
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen(false)}
+                aria-label="Close navigation"
+                className="flex h-9 w-9 items-center justify-center rounded-xl text-sky-soft-200 hover:bg-navy-800"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <div className="border-b border-navy-800/80 px-3.5 py-3">
+              <p className="mb-1.5 text-[10px] font-bold uppercase tracking-widest text-sky-soft-300/60">
+                Active Flat
+              </p>
+              {rooms.length === 0 ? (
+                <Link
+                  href="/rooms"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="block rounded-xl border border-navy-700 bg-navy-800 px-3 py-2 text-xs font-semibold text-white"
+                >
+                  Create or join a flat →
+                </Link>
+              ) : (
+                <div className="space-y-1">
+                  {rooms.map((room) => (
+                    <button
+                      key={room.id}
+                      type="button"
+                      disabled={switchingRoom}
+                      onClick={() => {
+                        setMobileMenuOpen(false);
+                        void handleSelectRoom(room.id);
+                      }}
+                      className={cn(
+                        "flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-xs font-semibold transition-colors",
+                        room.id === activeRoom?.id
+                          ? "bg-royal-700/35 text-white border border-royal-500/40"
+                          : "bg-navy-800/60 text-sky-soft-100/80 hover:bg-navy-800"
+                      )}
+                    >
+                      <span className="truncate">{room.name}</span>
+                      <span className="ml-2 shrink-0 text-[10px] opacity-75">{room.role}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+            <nav className="scrollbar-subtle flex-1 space-y-6 overflow-y-auto px-3.5 py-5">
+              {renderNavSection("Living & Money", PRIMARY_NAV, () => setMobileMenuOpen(false))}
+              {renderNavSection("Insights & Account", INTELLIGENCE_NAV, () =>
+                setMobileMenuOpen(false)
+              )}
+            </nav>
+            <div className="space-y-3 border-t border-navy-800 p-4 text-xs text-sky-soft-300/70">
+              <p>
+                Signed in as <span className="font-bold text-white">{displayName}</span>
+              </p>
+              {authConfigured && currentUser && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="w-full border-navy-700 bg-navy-800 text-white hover:bg-navy-700"
+                  onClick={() => void handleSignOut()}
+                  disabled={signingOut}
+                >
+                  <LogOut className="h-3.5 w-3.5" />
+                  {signingOut ? "Signing out..." : "Sign out"}
+                </Button>
+              )}
+            </div>
+          </aside>
+        </div>
+      )}
+
+      {/* Main Content Area */}
+      <div className="flex min-w-0 flex-1 flex-col lg:pl-66">
+        {/* Top Bar */}
+        <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-3 border-b border-border bg-white/90 px-4 backdrop-blur-md sm:px-6 lg:px-8">
+          <div className="flex min-w-0 items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(true)}
+              aria-label="Open navigation menu"
+              className="flex h-9 w-9 items-center justify-center rounded-xl border border-border bg-white text-navy-900 lg:hidden"
+            >
+              <Menu className="h-5 w-5" />
+            </button>
+            <div className="lg:hidden">
+              <RoomieFlowLogo variant="dark" size="sm" />
+            </div>
+            <div className="hidden items-center gap-2 lg:flex">
+              {activeRoom ? (
+                <Link
+                  href={`/rooms/${activeRoom.id}`}
+                  className="rounded-full border border-sky-soft-200 bg-sky-soft-50 px-3 py-1 text-xs font-semibold text-royal-800 hover:bg-sky-soft-100 transition-colors"
+                >
+                  {activeRoom.neighborhood ? `${activeRoom.neighborhood} · ` : ""}
+                  {activeRoom.city}
+                </Link>
+              ) : (
+                <Link
+                  href="/rooms"
+                  className="rounded-full border border-sky-soft-200 bg-sky-soft-50 px-3 py-1 text-xs font-semibold text-royal-800 hover:bg-sky-soft-100 transition-colors"
+                >
+                  No active flat · Set up
+                </Link>
+              )}
+              {currentUser ? (
+                <span className="rounded-full bg-success-50 px-2.5 py-1 text-[11px] font-semibold text-success-600">
+                  Signed in
+                </span>
+              ) : (
+                <span className="rounded-full bg-warning-50 px-2.5 py-1 text-[11px] font-semibold text-warning-600">
+                  DB Setup Pending
+                </span>
+              )}
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 sm:gap-2.5">
+            <Link
+              href="/assistant"
+              className="hidden items-center gap-1.5 rounded-xl border border-sky-soft-200 bg-sky-soft-50 px-3 py-2 text-xs font-semibold text-royal-800 transition-colors hover:bg-sky-soft-100 sm:inline-flex"
+            >
+              <Sparkles className="h-3.5 w-3.5 text-royal-700" />
+              Assistant
+            </Link>
+
+            <Link
+              href="/notifications"
+              aria-label="Notifications"
+              className="relative flex h-9 w-9 items-center justify-center rounded-xl border border-border bg-white text-ink-700 transition-colors hover:bg-surface-muted hover:text-navy-900"
+            >
+              <Bell className="h-4 w-4" />
+              {unreadCount > 0 && (
+                <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-royal-700 ring-2 ring-white" />
+              )}
+            </Link>
+
+            <Button
+              size="sm"
+              className="h-9 px-3 sm:px-3.5"
+              disabled={!activeRoom || activeRoomMembers.length === 0}
+              onClick={() => setExpenseOpen(true)}
+            >
+              <Plus className="h-4 w-4" />
+              <span className="hidden sm:inline">Add Expense</span>
+              <span className="sm:hidden">Add</span>
+            </Button>
+          </div>
+        </header>
+
+        {/* Page Body */}
+        <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 pb-24 sm:px-6 lg:px-8 lg:pb-10">
+          {signOutError && (
+            <div
+              role="alert"
+              className="mb-5 rounded-2xl border border-danger-100 bg-danger-50 px-4 py-3 text-xs font-medium text-danger-600"
+            >
+              {signOutError}
+            </div>
+          )}
+          {authConfigured && currentUser && !currentUser.emailVerified && (
+            <div
+              role="status"
+              className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-sky-soft-200 bg-sky-soft-50 px-4 py-3 text-xs text-royal-900"
+            >
+              <div className="flex items-start gap-2.5">
+                <Info className="mt-0.5 h-4 w-4 shrink-0 text-royal-700" />
+                <span>
+                  <strong>Verify your email</strong> ({currentUser.email}) to secure account
+                  recovery and notifications.
+                  {verifyNotice ? <span className="ml-1.5 font-semibold">{verifyNotice}</span> : null}
+                </span>
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-8 bg-white text-xs"
+                onClick={() => void handleResendVerification()}
+                disabled={resendingVerify}
+              >
+                {resendingVerify ? "Sending..." : "Resend link"}
+              </Button>
+            </div>
+          )}
+          {!authConfigured && (
+            <div className="mb-5 flex items-start gap-2.5 rounded-2xl border border-warning-100 bg-warning-50 px-4 py-3 text-xs text-amber-900">
+              <Info className="mt-0.5 h-4 w-4 shrink-0 text-warning-600" />
+              <span>
+                <strong>Configure Neon PostgreSQL to activate live auth &amp; profiles:</strong>{" "}
+                Copy <code className="font-mono font-semibold">.env.example</code> to{" "}
+                <code className="font-mono font-semibold">.env.local</code>, add your{" "}
+                <code className="font-mono font-semibold">DATABASE_URL</code> and{" "}
+                <code className="font-mono font-semibold">BETTER_AUTH_SECRET</code>, run{" "}
+                <code className="font-mono font-semibold">npm run db:push</code>, and restart{" "}
+                <code className="font-mono font-semibold">npm run dev</code>.
+              </span>
+            </div>
+          )}
+          {children}
+        </main>
+      </div>
+
+      {/* Mobile Bottom Navigation */}
+      <nav
+        aria-label="Mobile quick navigation"
+        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-border bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md lg:hidden"
+      >
+        {MOBILE_BOTTOM_NAV.map((item) => {
+          const active = isActive(item.href);
+          return (
+            <Link
+              key={item.href}
+              href={item.href}
+              className={cn(
+                "flex flex-col items-center justify-center gap-1 py-2.5 text-[11px] font-semibold transition-colors",
+                active ? "text-royal-700" : "text-ink-500"
+              )}
+            >
+              <item.icon className={cn("h-5 w-5", active && "text-royal-700")} />
+              <span>{item.label}</span>
+            </Link>
+          );
+        })}
+        <button
+          type="button"
+          onClick={() => setMobileMenuOpen(true)}
+          className="flex flex-col items-center justify-center gap-1 py-2.5 text-[11px] font-semibold text-ink-500"
+        >
+          <Sparkles className="h-5 w-5 text-royal-600" />
+          <span>More</span>
+        </button>
+      </nav>
+
+      {activeRoom && activeRoomMembers.length > 0 && (
+        <ExpenseFormModal
+          key={activeRoom.id}
+          open={expenseOpen}
+          onClose={() => setExpenseOpen(false)}
+          roomId={activeRoom.id}
+          roomName={activeRoom.name}
+          members={activeRoomMembers}
+        />
+      )}
+    </div>
+  );
+}
