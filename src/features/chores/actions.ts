@@ -6,6 +6,7 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
 import { getVerifiedSessionForAction } from "@/lib/dal/auth";
 import { requireRoomMember } from "@/lib/dal/rooms";
+import { invalidateRoomReminderCache } from "@/lib/reminders/engine";
 import { isAuthConfigured } from "@/lib/env";
 import { dateToYmdIST, dueDateStringToUtc } from "@/lib/bills/dates";
 import {
@@ -58,7 +59,12 @@ function collectErrors(
   return map;
 }
 
-function revalidateChoreViews(roomId: string, expenseId?: string) {
+function revalidateChoreViews(
+  roomId: string,
+  expenseId?: string,
+  refreshLayout = false
+) {
+  invalidateRoomReminderCache(roomId);
   revalidatePath("/chores");
   if (expenseId) {
     revalidatePath("/expenses");
@@ -68,8 +74,10 @@ function revalidateChoreViews(roomId: string, expenseId?: string) {
   }
   revalidatePath(`/rooms/${roomId}`);
   revalidatePath("/dashboard");
-  revalidatePath("/notifications");
-  revalidatePath("/", "layout");
+  if (refreshLayout) {
+    revalidatePath("/notifications");
+    revalidatePath("/", "layout");
+  }
 }
 
 export async function createChoreAction(
@@ -221,7 +229,7 @@ export async function createChoreAction(
       return { ok: false, message: outcome.error };
     }
 
-    revalidateChoreViews(data.roomId);
+    revalidateChoreViews(data.roomId, undefined, true);
     return {
       ok: true,
       message: `Household task "${data.title}" created.`,
@@ -697,7 +705,7 @@ export async function completeChoreOccurrenceAction(
       return { ok: false, message: outcome.error };
     }
 
-    revalidateChoreViews(parsed.data.roomId, outcome.expenseId);
+    revalidateChoreViews(parsed.data.roomId, outcome.expenseId, true);
     const nextSuffix = outcome.spawnedNext ? " and scheduled the next turn" : "";
     return {
       ok: true,
@@ -942,7 +950,7 @@ export async function reopenChoreOccurrenceAction(
       return { ok: false, message: outcome.error };
     }
 
-    revalidateChoreViews(parsed.data.roomId);
+    revalidateChoreViews(parsed.data.roomId, undefined, true);
     return { ok: true, message: `Reopened "${outcome.title}".` };
   } catch {
     return { ok: false, message: "Could not reopen task. Please try again." };
@@ -1103,7 +1111,7 @@ export async function reassignChoreOccurrenceAction(
       return { ok: false, message: outcome.error };
     }
 
-    revalidateChoreViews(parsed.data.roomId);
+    revalidateChoreViews(parsed.data.roomId, undefined, true);
     return { ok: true, message: `Reassigned to ${outcome.assigneeName}.` };
   } catch {
     return { ok: false, message: "Could not reassign task. Please try again." };

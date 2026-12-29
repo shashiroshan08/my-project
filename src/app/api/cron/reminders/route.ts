@@ -53,9 +53,9 @@ export async function GET(request: Request) {
   let cyclesCreated = 0;
   let createdCount = 0;
   for (const room of activeRooms) {
-    cyclesCreated += await ensureMonthBillCycles(room.id, currentMonth);
-    cyclesCreated += await ensureMonthBillCycles(room.id, nextMonth);
-    createdCount += await syncRoomReminders(room.id);
+    cyclesCreated += await ensureMonthBillCycles(room.id, currentMonth, { force: true });
+    cyclesCreated += await ensureMonthBillCycles(room.id, nextMonth, { force: true });
+    createdCount += await syncRoomReminders(room.id, { force: true });
   }
 
   const rateLimitRowsPruned = await pruneExpiredRateLimits().catch(() => 0);

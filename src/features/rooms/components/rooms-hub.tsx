@@ -21,6 +21,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Input, Label, Select } from "@/components/ui/input";
+import { LinkPendingArrow } from "@/components/ui/link-pending-indicator";
 import {
   createRoomAction,
   joinRoomByInviteAction,
@@ -89,7 +90,6 @@ export function RoomsHub({ rooms, activeRoomId, authConfigured }: RoomsHubProps)
       if (result.data?.roomId) {
         router.push(`/rooms/${result.data.roomId}`);
       }
-      router.refresh();
     });
   };
 
@@ -110,7 +110,6 @@ export function RoomsHub({ rooms, activeRoomId, authConfigured }: RoomsHubProps)
       if (result.data?.roomId) {
         router.push(`/rooms/${result.data.roomId}`);
       }
-      router.refresh();
     });
   };
 
@@ -122,7 +121,6 @@ export function RoomsHub({ rooms, activeRoomId, authConfigured }: RoomsHubProps)
         tone: result.ok ? "success" : "error",
         text: result.message,
       });
-      if (result.ok) router.refresh();
     });
   };
 
@@ -281,11 +279,13 @@ export function RoomsHub({ rooms, activeRoomId, authConfigured }: RoomsHubProps)
 
                   <div className="flex items-center gap-2 pt-1">
                     <Link
-                      href={`/rooms/${room.id}`}
+                      href={`/rooms/${encodeURIComponent(room.id)}`}
                       className="inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-xl bg-navy-900 px-3 text-xs font-semibold text-white transition-colors hover:bg-navy-800"
                     >
                       Manage Room
-                      <ArrowRight className="h-3.5 w-3.5" />
+                      <LinkPendingArrow>
+                        <ArrowRight className="h-3.5 w-3.5" />
+                      </LinkPendingArrow>
                     </Link>
                     {!isActive && (
                       <Button

@@ -6,7 +6,10 @@ import { headers } from "next/headers";
 import { and, eq, inArray, ne, or } from "drizzle-orm";
 import { getAuth } from "@/lib/auth";
 import { getDb, schema } from "@/lib/db";
-import { checkAccountDeletionBlockers } from "@/lib/dal/account-deletion";
+import {
+  checkAccountDeletionBlockers,
+  type AccountDeletionBlockerStatus,
+} from "@/lib/dal/account-deletion";
 import { getVerifiedSessionForAction } from "@/lib/dal/auth";
 import { getEmailProvider } from "@/lib/email/provider";
 import { buildAccountDeletedEmail } from "@/lib/email/templates";
@@ -237,6 +240,25 @@ export async function revokeOtherSessionsAction(): Promise<ActionResult> {
     };
   } catch {
     return { ok: false, message: "Could not sign out other sessions. Please try again." };
+  }
+}
+
+export async function getDeletionStatusAction(): Promise<{
+  ok: boolean;
+  status: AccountDeletionBlockerStatus | null;
+}> {
+  if (!isAuthConfigured()) {
+    return { ok: false, status: null };
+  }
+  const session = await getVerifiedSessionForAction();
+  if (!session) {
+    return { ok: false, status: null };
+  }
+  try {
+    const status = await checkAccountDeletionBlockers(session.user.id);
+    return { ok: true, status };
+  } catch {
+    return { ok: false, status: null };
   }
 }
 

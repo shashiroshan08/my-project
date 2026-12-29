@@ -33,9 +33,11 @@ export default async function SettingsPage({
       ])
     : [null, [], [], null];
 
-  const deletionStatus = profile
-    ? await checkAccountDeletionBlockers(profile.id)
-    : null;
+  // Only run account-deletion blocker queries eagerly when opening the Privacy & Data tab
+  const deletionStatus =
+    profile && initialSection === "privacy"
+      ? await checkAccountDeletionBlockers(profile.id)
+      : null;
 
   return (
     <SettingsView

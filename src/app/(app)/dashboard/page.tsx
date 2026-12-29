@@ -17,7 +17,7 @@ import { Avatar } from "@/components/ui/avatar";
 import { ProgressBar } from "@/components/ui/progress";
 import { buttonVariants } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
-import { MiniSpendChart } from "@/features/analytics/components/mini-spend-chart";
+import { MiniSpendChartLazy } from "@/features/analytics/components/mini-spend-chart-lazy";
 import {
   dateToYmdIST,
   formatDateShortIST,
@@ -273,7 +273,7 @@ export default async function DashboardPage() {
           </CardHeader>
           <CardContent>
             {analytics && analytics.expenseCount > 0 ? (
-              <MiniSpendChart series={analytics.series} />
+              <MiniSpendChartLazy series={analytics.series} />
             ) : (
               <p className="py-12 text-center text-xs text-ink-500">
                 Log expenses to visualize your 6-month trend here.

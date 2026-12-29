@@ -30,6 +30,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Input, Label } from "@/components/ui/input";
+import { LinkPendingArrow } from "@/components/ui/link-pending-indicator";
 import { authClient } from "@/lib/auth/client";
 import type { AccountDeletionBlockerStatus } from "@/lib/dal/account-deletion";
 import type { ActiveSessionDTO, UserProfileDTO } from "@/lib/dal/profile";
@@ -43,6 +44,7 @@ import {
 import { updateProfileSchema } from "@/features/auth/schemas";
 import {
   deleteAccountAction,
+  getDeletionStatusAction,
   revokeOtherSessionsAction,
   revokeSessionAction,
   updateNotificationPrefsAction,
@@ -262,12 +264,35 @@ function SettingsWorkspace({
   // Room switching
   const [switchingRoomId, setSwitchingRoomId] = useState<string | null>(null);
 
-  // Delete account modal
+  const [liveDeletionStatus, setLiveDeletionStatus] =
+    useState<AccountDeletionBlockerStatus | null>(deletionStatus);
+  const [loadingDeletionStatus, setLoadingDeletionStatus] = useState(false);
+  const deletionFetchStartedRef = useRef(Boolean(deletionStatus));
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteConfirmText, setDeleteConfirmText] = useState("");
   const [deletePassword, setDeletePassword] = useState("");
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+
+  const loadDeletionStatusIfNeeded = () => {
+    if (deletionFetchStartedRef.current || liveDeletionStatus !== null) return;
+    deletionFetchStartedRef.current = true;
+    setLoadingDeletionStatus(true);
+    void getDeletionStatusAction()
+      .then((res) => {
+        if (res.ok && res.status) {
+          setLiveDeletionStatus(res.status);
+        } else {
+          deletionFetchStartedRef.current = false;
+        }
+      })
+      .catch(() => {
+        deletionFetchStartedRef.current = false;
+      })
+      .finally(() => {
+        setLoadingDeletionStatus(false);
+      });
+  };
 
   // Escape key closes modals
   useEffect(() => {
@@ -286,6 +311,9 @@ function SettingsWorkspace({
     if (nextSection === activeSection) return;
     setSectionFeedback(null);
     setActiveSection(nextSection);
+    if (nextSection === "privacy") {
+      loadDeletionStatusIfNeeded();
+    }
     if (typeof window !== "undefined") {
       const url = new URL(window.location.href);
       url.searchParams.set("section", nextSection);
@@ -347,7 +375,6 @@ function SettingsWorkspace({
       setCity(parsed.data.city);
       setUpiId(parsed.data.upiId);
       setProfileFeedback({ tone: "success", text: result.message });
-      router.refresh();
     });
   };
 
@@ -474,7 +501,6 @@ function SettingsWorkspace({
       setSectionFeedback({ tone: result.ok ? "success" : "error", text: result.message });
       if (result.ok) {
         setSessions((prev) => prev.filter((s) => s.id !== sessionId));
-        router.refresh();
       }
     } finally {
       setSessionBusyId(null);
@@ -491,7 +517,6 @@ function SettingsWorkspace({
       if (result.ok) {
         setSessions((prev) => prev.filter((s) => s.isCurrent));
         setRevokeOthersConfirmOpen(false);
-        router.refresh();
       }
     } finally {
       setSessionBusyId(null);
@@ -530,7 +555,6 @@ function SettingsWorkspace({
     try {
       const result = await setActiveRoomAction(roomId);
       setSectionFeedback({ tone: result.ok ? "success" : "error", text: result.message });
-      if (result.ok) router.refresh();
     } finally {
       setSwitchingRoomId(null);
     }
@@ -1370,7 +1394,9 @@ function SettingsWorkspace({
                           {activeRoom.role === "OWNER" || activeRoom.role === "ADMIN"
                             ? "Manage Room & Rules"
                             : "View Room Details"}
-                          <ArrowRight className="h-3.5 w-3.5" />
+                          <LinkPendingArrow>
+                            <ArrowRight className="h-3.5 w-3.5" />
+                          </LinkPendingArrow>
                         </Link>
                         {(activeRoom.role === "OWNER" || activeRoom.role === "ADMIN") && (
                           <Link
@@ -1487,22 +1513,27 @@ function SettingsWorkspace({
                   </div>
                 </CardHeader>
                 <CardContent className="space-y-4">
-                  {deletionStatus && !deletionStatus.canDelete ? (
+                  {loadingDeletionStatus ? (
+                    <div className="flex items-center gap-2 rounded-xl border border-border bg-surface-muted/60 p-3.5 text-xs text-ink-500">
+                      <Loader2 className="h-4 w-4 animate-spin text-royal-700" />
+                      Checking room ownership and balance status...
+                    </div>
+                  ) : liveDeletionStatus && !liveDeletionStatus.canDelete ? (
                     <div className="space-y-1.5 rounded-xl border border-warning-100 bg-warning-50 p-3.5 text-xs text-amber-900">
                       <p className="font-semibold">
                         Resolve these items before deleting your account:
                       </p>
-                      {deletionStatus.soleOwnerRooms.map((r) => (
+                      {liveDeletionStatus.soleOwnerRooms.map((r) => (
                         <p key={`owner-${r.id}`}>
                           • Transfer ownership of <strong>{r.name}</strong>
                         </p>
                       ))}
-                      {deletionStatus.pendingSettlementRooms.map((r) => (
+                      {liveDeletionStatus.pendingSettlementRooms.map((r) => (
                         <p key={`pend-${r.id}`}>
                           • Resolve pending settlements in <strong>{r.name}</strong>
                         </p>
                       ))}
-                      {deletionStatus.unsettledRooms.map((r) => (
+                      {liveDeletionStatus.unsettledRooms.map((r) => (
                         <p key={`bal-${r.id}`}>
                           • Settle your remaining balance in <strong>{r.name}</strong>
                         </p>
@@ -1520,7 +1551,10 @@ function SettingsWorkspace({
                     variant="outline"
                     size="sm"
                     className="border-danger-100 text-danger-600 hover:bg-danger-50"
-                    disabled={Boolean(deletionStatus && !deletionStatus.canDelete)}
+                    disabled={
+                      loadingDeletionStatus ||
+                      Boolean(liveDeletionStatus && !liveDeletionStatus.canDelete)
+                    }
                     onClick={() => {
                       setDeleteError(null);
                       setDeleteConfirmText("");

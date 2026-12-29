@@ -55,7 +55,6 @@ export function ExpenseDetailView({ expense }: { expense: ExpenseDetailDTO }) {
         return;
       }
       router.push("/expenses");
-      router.refresh();
     });
   };
 

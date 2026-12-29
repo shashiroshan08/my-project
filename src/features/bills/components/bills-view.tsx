@@ -2,7 +2,6 @@
 
 import { useState, useTransition } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import {
   AlertCircle,
   AlertTriangle,
@@ -74,7 +73,6 @@ export function BillsView({
   authConfigured,
   highlightCycleId = null,
 }: BillsViewProps) {
-  const router = useRouter();
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("ALL");
   const [feedback, setFeedback] = useState<{
     tone: "success" | "error";
@@ -241,7 +239,6 @@ export function BillsView({
       setFeedback({ tone: result.ok ? "success" : "error", text: result.message });
       if (result.ok) {
         setTemplateModal(null);
-        router.refresh();
       }
     });
   };
@@ -264,7 +261,6 @@ export function BillsView({
       setFeedback({ tone: result.ok ? "success" : "error", text: result.message });
       if (result.ok) {
         setPayCycle(null);
-        router.refresh();
       }
     });
   };
@@ -276,7 +272,6 @@ export function BillsView({
       setFeedback({ tone: result.ok ? "success" : "error", text: result.message });
       if (result.ok) {
         setArchiveTarget(null);
-        router.refresh();
       }
     });
   };
@@ -286,7 +281,6 @@ export function BillsView({
     startTransition(async () => {
       const result = await reactivateRecurringBillAction(bills.roomId, billId);
       setFeedback({ tone: result.ok ? "success" : "error", text: result.message });
-      if (result.ok) router.refresh();
     });
   };
 

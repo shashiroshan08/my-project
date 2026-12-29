@@ -39,7 +39,9 @@ export function getDb(): RoomieFlowDb {
     globalThis.__roomieflowSql ??
     postgres(DATABASE_URL, {
       ssl: isLocalHost ? false : "require",
-      max: process.env.NODE_ENV === "production" ? 5 : 3,
+      // Moderate pool sizing safe for Neon PgBouncer transaction pooler across serverless Lambdas
+      // while preventing queueing on parallel Dashboard reads (previously starved at max: 5).
+      max: process.env.NODE_ENV === "production" ? 8 : 3,
       idle_timeout: 20,
       connect_timeout: 15,
       prepare: false, // Safe with Neon PgBouncer transaction pooler

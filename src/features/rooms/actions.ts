@@ -50,7 +50,7 @@ function collectFieldErrors(
   return errors;
 }
 
-function revalidateRoomViews(roomId?: string) {
+function revalidateRoomViews(roomId?: string, refreshLayout = true) {
   revalidatePath("/rooms");
   if (roomId) revalidatePath(`/rooms/${roomId}`);
   revalidatePath("/dashboard");
@@ -60,8 +60,10 @@ function revalidateRoomViews(roomId?: string) {
   revalidatePath("/chores");
   revalidatePath("/analytics");
   revalidatePath("/assistant");
-  revalidatePath("/notifications");
-  revalidatePath("/", "layout");
+  if (refreshLayout) {
+    revalidatePath("/notifications");
+    revalidatePath("/", "layout");
+  }
 }
 
 function getBaseUrl(): string {
@@ -358,7 +360,7 @@ export async function updateRoomAction(input: UpdateRoomInput): Promise<RoomActi
       });
     });
 
-    revalidateRoomViews(data.roomId);
+    revalidateRoomViews(data.roomId, false);
     return { ok: true, message: "Room details and house rules saved." };
   } catch {
     return { ok: false, message: "Could not save room details. Please try again." };
@@ -486,7 +488,7 @@ export async function createInviteAction(
       });
     });
 
-    revalidateRoomViews(parsed.data.roomId);
+    revalidateRoomViews(parsed.data.roomId, false);
     return {
       ok: true,
       message: "Invite code generated. Copy it now — it will not be shown again.",
@@ -558,7 +560,7 @@ export async function revokeInviteAction(
       createdAt: now,
     });
 
-    revalidateRoomViews(parsed.data.roomId);
+    revalidateRoomViews(parsed.data.roomId, false);
     return { ok: true, message: "Invite code revoked." };
   } catch {
     return { ok: false, message: "Could not revoke invite code. Please try again." };

@@ -1,6 +1,5 @@
 import { AppShell } from "@/components/layout/app-shell";
 import { requireSession } from "@/lib/dal/auth";
-import { getRoomMembersForExpenses } from "@/lib/dal/expenses";
 import { getUnreadNotificationCount } from "@/lib/dal/notifications";
 import { getCurrentProfileDTO } from "@/lib/dal/profile";
 import { getActiveRoomId, getUserRoomsDTO } from "@/lib/dal/rooms";
@@ -25,11 +24,6 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       ])
     : [null, 0, [], null];
 
-  const activeRoomMembers =
-    authConfigured && activeRoomId
-      ? await getRoomMembersForExpenses(activeRoomId)
-      : [];
-
   return (
     <AppShell
       currentUser={currentUser}
@@ -37,7 +31,6 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       unreadNotificationCount={unreadNotificationCount}
       rooms={rooms}
       activeRoomId={activeRoomId}
-      activeRoomMembers={activeRoomMembers}
     >
       {children}
     </AppShell>

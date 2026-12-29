@@ -16,12 +16,70 @@ import {
 } from "@/lib/chores/task-metadata";
 import { formatINR } from "@/lib/money";
 
+declare global {
+  var __roomieflowReminderCooldown: Map<string, number> | undefined;
+  var __roomieflowReminderInFlight: Map<string, Promise<number>> | undefined;
+}
+
+const REMINDER_COOLDOWN_MS = 5 * 60 * 1000; // 5 minutes per room
+
+function getReminderCooldownMap(): Map<string, number> {
+  if (!globalThis.__roomieflowReminderCooldown) {
+    globalThis.__roomieflowReminderCooldown = new Map();
+  }
+  return globalThis.__roomieflowReminderCooldown;
+}
+
+function getReminderInFlightMap(): Map<string, Promise<number>> {
+  if (!globalThis.__roomieflowReminderInFlight) {
+    globalThis.__roomieflowReminderInFlight = new Map();
+  }
+  return globalThis.__roomieflowReminderInFlight;
+}
+
 /**
- * Generates idempotent in-app reminders for upcoming/due-today/overdue bills and chores.
- * Respects per-user notification preferences (`rentReminders`, `choreDigest`).
- * Uses the unique `(user_id, dedupe_key)` index so repeated runs NEVER duplicate or reset `read_at`.
+ * Clears the reminder cooldown for a room after bill/task mutations so reminders stay fresh.
  */
-export async function syncRoomReminders(roomId: string): Promise<number> {
+export function invalidateRoomReminderCache(roomId: string): void {
+  getReminderCooldownMap().delete(roomId);
+}
+
+/**
+ * Generates idempotent in-app reminders for upcoming/due-today/overdue bills and household tasks.
+ * Uses a safe per-room cooldown + in-flight deduplication so parallel GETs (e.g., Dashboard loading
+ * both Bills and Household Tasks) never duplicate reads/writes — while remaining active even when
+ * external cron scheduling is not yet configured.
+ */
+export async function syncRoomReminders(
+  roomId: string,
+  options?: { force?: boolean }
+): Promise<number> {
+  const force = options?.force ?? false;
+  const cooldownMap = getReminderCooldownMap();
+  const inFlightMap = getReminderInFlightMap();
+
+  if (!force) {
+    const lastRun = cooldownMap.get(roomId);
+    if (lastRun !== undefined && Date.now() - lastRun < REMINDER_COOLDOWN_MS) {
+      return 0;
+    }
+    const existing = inFlightMap.get(roomId);
+    if (existing) {
+      return existing;
+    }
+  }
+
+  const run = runSyncRoomReminders(roomId).finally(() => {
+    inFlightMap.delete(roomId);
+  });
+
+  inFlightMap.set(roomId, run);
+  const inserted = await run;
+  cooldownMap.set(roomId, Date.now());
+  return inserted;
+}
+
+async function runSyncRoomReminders(roomId: string): Promise<number> {
   const db = getDb();
   const today = getTodayDateIST();
   const now = new Date();

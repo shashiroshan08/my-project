@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
 import { AlertCircle, Check, IndianRupee, Loader2, Percent, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input, Label, Select } from "@/components/ui/input";
@@ -86,7 +85,6 @@ export function ExpenseFormModal({
   members,
   initialExpense,
 }: ExpenseFormModalProps) {
-  const router = useRouter();
   const isEditing = Boolean(initialExpense);
   const currentUser = members.find((m) => m.isCurrentUser) ?? members[0];
 
@@ -192,7 +190,6 @@ export function ExpenseFormModal({
         setAmount("");
         setNote("");
       }
-      router.refresh();
       onClose();
     });
   };

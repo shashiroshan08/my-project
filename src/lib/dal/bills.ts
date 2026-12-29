@@ -262,17 +262,83 @@ export const getRoomOpenBillCounts = cache(
   }
 );
 
+declare global {
+  var __roomieflowBillCycleCooldown: Map<string, number> | undefined;
+  var __roomieflowBillCycleInFlight: Map<string, Promise<number>> | undefined;
+}
+
+const BILL_CYCLE_COOLDOWN_MS = 10 * 60 * 1000; // 10 minutes per room+month
+
+function getBillCycleCooldownMap(): Map<string, number> {
+  if (!globalThis.__roomieflowBillCycleCooldown) {
+    globalThis.__roomieflowBillCycleCooldown = new Map();
+  }
+  return globalThis.__roomieflowBillCycleCooldown;
+}
+
+function getBillCycleInFlightMap(): Map<string, Promise<number>> {
+  if (!globalThis.__roomieflowBillCycleInFlight) {
+    globalThis.__roomieflowBillCycleInFlight = new Map();
+  }
+  return globalThis.__roomieflowBillCycleInFlight;
+}
+
+/**
+ * Clears cached cycle-ensure cooldowns for a room after recurring bill mutations.
+ */
+export function invalidateBillCycleCache(roomId: string): void {
+  const map = getBillCycleCooldownMap();
+  for (const key of Array.from(map.keys())) {
+    if (key.startsWith(`${roomId}:`)) {
+      map.delete(key);
+    }
+  }
+}
+
 /**
  * Idempotently creates monthly `bill_cycles` rows ONLY for eligible months:
  *   billingMonth >= max(room.billingStartDate, template.effectiveStartDate)
  *   AND billingMonth <= currentMonth + 1
  * Always snapshots template metadata onto newly created cycles.
+ * Uses a safe per-(roomId, billingMonth) cooldown + in-flight deduplication to avoid repeated GET writes.
  */
 export async function ensureMonthBillCycles(
   roomId: string,
-  billingMonth: string
+  billingMonth: string,
+  options?: { force?: boolean }
 ): Promise<number> {
   if (!isValidBillingMonth(billingMonth)) return 0;
+
+  const cacheKey = `${roomId}:${billingMonth}`;
+  const force = options?.force ?? false;
+  const cooldownMap = getBillCycleCooldownMap();
+  const inFlightMap = getBillCycleInFlightMap();
+
+  if (!force) {
+    const lastRun = cooldownMap.get(cacheKey);
+    if (lastRun !== undefined && Date.now() - lastRun < BILL_CYCLE_COOLDOWN_MS) {
+      return 0;
+    }
+    const existing = inFlightMap.get(cacheKey);
+    if (existing) {
+      return existing;
+    }
+  }
+
+  const run = runEnsureMonthBillCycles(roomId, billingMonth).finally(() => {
+    inFlightMap.delete(cacheKey);
+  });
+
+  inFlightMap.set(cacheKey, run);
+  const created = await run;
+  cooldownMap.set(cacheKey, Date.now());
+  return created;
+}
+
+async function runEnsureMonthBillCycles(
+  roomId: string,
+  billingMonth: string
+): Promise<number> {
 
   const db = getDb();
   const [roomRows, templates] = await Promise.all([

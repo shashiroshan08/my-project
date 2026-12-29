@@ -6,7 +6,11 @@ import { and, eq, gte, inArray, isNull, ne } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
 import type { BillSplitConfig } from "@/lib/db/schema";
 import { getVerifiedSessionForAction } from "@/lib/dal/auth";
-import { ensureMonthBillCycles } from "@/lib/dal/bills";
+import {
+  ensureMonthBillCycles,
+  invalidateBillCycleCache,
+} from "@/lib/dal/bills";
+import { invalidateRoomReminderCache } from "@/lib/reminders/engine";
 import { requireRoomMember } from "@/lib/dal/rooms";
 import { isAuthConfigured } from "@/lib/env";
 import {
@@ -58,15 +62,21 @@ function collectErrors(
   return map;
 }
 
-function revalidateBillViews(roomId: string, expenseId?: string) {
+function revalidateBillViews(
+  roomId: string,
+  expenseId?: string,
+  refreshLayout = false
+) {
   revalidatePath("/bills");
   revalidatePath("/expenses");
   revalidatePath("/expenses/balances");
   if (expenseId) revalidatePath(`/expenses/${expenseId}`);
   revalidatePath(`/rooms/${roomId}`);
   revalidatePath("/dashboard");
-  revalidatePath("/notifications");
-  revalidatePath("/", "layout");
+  if (refreshLayout) {
+    revalidatePath("/notifications");
+    revalidatePath("/", "layout");
+  }
 }
 
 function buildSplitConfigFromInput(
@@ -296,7 +306,9 @@ export async function createRecurringBillAction(
       return { ok: false, message: outcome.error };
     }
 
-    await ensureMonthBillCycles(data.roomId, billingMonth);
+    invalidateBillCycleCache(data.roomId);
+    invalidateRoomReminderCache(data.roomId);
+    await ensureMonthBillCycles(data.roomId, billingMonth, { force: true });
     revalidateBillViews(data.roomId);
 
     return {
@@ -472,6 +484,8 @@ export async function updateRecurringBillAction(
       return { ok: false, message: outcome.error };
     }
 
+    invalidateBillCycleCache(data.roomId);
+    invalidateRoomReminderCache(data.roomId);
     revalidateBillViews(data.roomId);
     return { ok: true, message: `Updated "${data.title}".` };
   } catch {
@@ -598,7 +612,11 @@ export async function reactivateRecurringBillAction(
       createdAt: now,
     });
 
-    await ensureMonthBillCycles(parsed.data.roomId, getCurrentBillingMonthIST());
+    invalidateBillCycleCache(parsed.data.roomId);
+    invalidateRoomReminderCache(parsed.data.roomId);
+    await ensureMonthBillCycles(parsed.data.roomId, getCurrentBillingMonthIST(), {
+      force: true,
+    });
     revalidateBillViews(parsed.data.roomId);
     return { ok: true, message: `"${updated[0].title}" reactivated.` };
   } catch {
@@ -795,7 +813,7 @@ export async function payBillCycleAction(
       return { ok: false, message: outcome.error };
     }
 
-    revalidateBillViews(data.roomId, expenseId);
+    revalidateBillViews(data.roomId, expenseId, true);
     return {
       ok: true,
       message: `Marked paid and logged ${formatINR(actualPaise)} to Shared Expenses.`,

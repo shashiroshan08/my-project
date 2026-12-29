@@ -27,11 +27,28 @@ export interface NotificationDTO {
   targetUnavailableReason: string | null;
 }
 
+declare global {
+  var __roomieflowOnboardedUsers: Set<string> | undefined;
+}
+
+const MAX_ONBOARDED_CACHE = 5_000;
+
+function getOnboardedUserCache(): Set<string> {
+  if (!globalThis.__roomieflowOnboardedUsers) {
+    globalThis.__roomieflowOnboardedUsers = new Set<string>();
+  }
+  return globalThis.__roomieflowOnboardedUsers;
+}
+
 /**
  * Ensures pre-Phase-1-fix accounts (with 0 rows) get the idempotent onboarding
- * notifications once. Never resets readAt because of the unique (user_id, dedupe_key) index.
+ * notifications once. Caches established users in-memory so page navigations
+ * avoid an extra `COUNT(*)` query on every single request.
  */
 async function ensureOnboardingForExistingUser(userId: string): Promise<void> {
+  const onboardedCache = getOnboardedUserCache();
+  if (onboardedCache.has(userId)) return;
+
   const db = getDb();
   const existing = await db
     .select({ total: count() })
@@ -41,6 +58,11 @@ async function ensureOnboardingForExistingUser(userId: string): Promise<void> {
   if ((existing[0]?.total ?? 0) === 0) {
     await seedOnboardingNotifications(userId);
   }
+
+  if (onboardedCache.size >= MAX_ONBOARDED_CACHE) {
+    onboardedCache.clear();
+  }
+  onboardedCache.add(userId);
 }
 
 interface ResolvedTarget {

@@ -85,9 +85,26 @@ test.describe("Phase 6 security headers, CSP & auth lifecycle", () => {
     await page.goto("/settings", { waitUntil: "networkidle" });
 
     await expect(page.getByText("Unverified")).toBeVisible();
+    // Verify Settings sections & lazy Privacy/Delete flow
+    await page.getByRole("tab", { name: /privacy & data/i }).click();
     await expect(page.getByText("Danger Zone")).toBeVisible();
 
-    // Delete the temp account via the real UI flow
+    // Verify Rooms hub -> Create flat -> Manage Room navigation as OWNER
+    await page.goto("/rooms", { waitUntil: "networkidle" });
+    await page.getByRole("button", { name: /create new flat/i }).click();
+    await page.fill("#room-name", `E2E Flat ${unique}`);
+    await page.getByRole("dialog").getByRole("button", { name: /^create flat$/i }).click();
+    await expect(page).toHaveURL(/\/rooms\/[0-9a-f-]+/, { timeout: 20_000 });
+    await expect(page.getByText("Invite Roommates")).toBeVisible();
+
+    // Go back to /rooms and click Manage Room link explicitly
+    await page.goto("/rooms", { waitUntil: "networkidle" });
+    await page.getByRole("link", { name: /manage room/i }).first().click();
+    await expect(page).toHaveURL(/\/rooms\/[0-9a-f-]+/, { timeout: 20_000 });
+    await expect(page.getByText("House Rules")).toBeVisible();
+
+    // Delete the temp account via the real UI flow (solo room cascades automatically)
+    await page.goto("/settings?section=privacy", { waitUntil: "networkidle" });
     await page.getByRole("button", { name: /^delete account$/i }).click();
     await page.fill("#del-password", password);
     await page.fill("#del-confirm", "DELETE");

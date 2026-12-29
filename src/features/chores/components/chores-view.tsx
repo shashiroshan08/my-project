@@ -2,7 +2,6 @@
 
 import { useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import {
   AlertCircle,
   Archive,
@@ -96,7 +95,6 @@ export function ChoresView({
   highlightOccurrenceId = null,
   initialTab = "ACTIVE",
 }: ChoresViewProps) {
-  const router = useRouter();
   const [tab, setTab] = useState<TabId>(initialTab);
   const [viewMode, setViewMode] = useState<ViewMode>("CARDS");
   const [statusFilter, setStatusFilter] = useState<"ALL" | TaskLifecycleStatusValue>("ALL");
@@ -301,7 +299,6 @@ export function ChoresView({
         setFeedback({ tone: result.ok ? "success" : "error", text: result.message });
         if (result.ok) {
           setCreateOpen(false);
-          router.refresh();
         }
       } finally {
         actionInFlightRef.current = false;
@@ -338,7 +335,6 @@ export function ChoresView({
         });
         if (result.ok) {
           setCompleteTarget(null);
-          router.refresh();
         }
       } finally {
         actionInFlightRef.current = false;
@@ -358,7 +354,6 @@ export function ChoresView({
           !occ.inProgress
         );
         setFeedback({ tone: result.ok ? "success" : "error", text: result.message });
-        if (result.ok) router.refresh();
       } finally {
         actionInFlightRef.current = false;
       }
@@ -373,7 +368,6 @@ export function ChoresView({
       try {
         const result = await reopenChoreOccurrenceAction(chores.roomId, occurrenceId);
         setFeedback({ tone: result.ok ? "success" : "error", text: result.message });
-        if (result.ok) router.refresh();
       } finally {
         actionInFlightRef.current = false;
       }
@@ -393,7 +387,6 @@ export function ChoresView({
           [assigneeUserId]
         );
         setFeedback({ tone: result.ok ? "success" : "error", text: result.message });
-        if (result.ok) router.refresh();
       } finally {
         actionInFlightRef.current = false;
       }
@@ -408,7 +401,6 @@ export function ChoresView({
       try {
         const result = await archiveChoreAction(chores.roomId, choreId);
         setFeedback({ tone: result.ok ? "success" : "error", text: result.message });
-        if (result.ok) router.refresh();
       } finally {
         actionInFlightRef.current = false;
       }

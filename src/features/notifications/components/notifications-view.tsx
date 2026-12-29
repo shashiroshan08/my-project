@@ -100,7 +100,6 @@ export function NotificationsView({
         prev.map((item) => (item.readAt ? item : { ...item, readAt: confirmedAt }))
       );
       setFeedback({ tone: "success", text: result.message });
-      router.refresh();
     });
   };
 
@@ -143,7 +142,6 @@ export function NotificationsView({
         )
       );
       setFeedback({ tone: "success", text: result.message });
-      router.refresh();
     } catch {
       setItems((prev) =>
         prev.map((item) =>

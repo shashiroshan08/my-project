@@ -133,16 +133,13 @@ export function BalancesView({
         if (result.ok) {
           setSettleModal(null);
           setReferenceNote("");
-        } else {
+        } else if (
+          result.message.includes("already awaiting confirmation") ||
+          result.message.includes("no remaining balance")
+        ) {
+          setSettleModal(null);
           router.refresh();
-          if (
-            result.message.includes("already awaiting confirmation") ||
-            result.message.includes("no remaining balance")
-          ) {
-            setSettleModal(null);
-          }
         }
-        router.refresh();
       } finally {
         actionInFlightRef.current = false;
       }
@@ -159,7 +156,7 @@ export function BalancesView({
       try {
         const result = await confirmSettlementAction(balances.roomId, settlementId);
         setFeedback({ tone: result.ok ? "success" : "error", text: result.message });
-        router.refresh();
+        if (!result.ok) router.refresh();
       } finally {
         actionInFlightRef.current = false;
         setActiveSettlementId(null);
@@ -177,7 +174,7 @@ export function BalancesView({
       try {
         const result = await rejectSettlementAction(balances.roomId, settlementId);
         setFeedback({ tone: result.ok ? "success" : "error", text: result.message });
-        router.refresh();
+        if (!result.ok) router.refresh();
       } finally {
         actionInFlightRef.current = false;
         setActiveSettlementId(null);

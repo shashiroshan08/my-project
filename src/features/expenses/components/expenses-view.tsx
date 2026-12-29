@@ -21,6 +21,7 @@ import {
   SPLIT_TYPES,
 } from "@/lib/expenses/categories";
 import { formatINR } from "@/lib/money";
+import { dateToYmdIST } from "@/lib/bills/dates";
 
 interface ExpensesViewProps {
   roomId: string | null;
@@ -61,7 +62,12 @@ export function ExpensesView({
       if (categoryFilter !== "ALL" && item.category !== categoryFilter) return false;
       if (payerFilter !== "ALL" && item.paidByUserId !== payerFilter) return false;
       if (splitFilter !== "ALL" && item.splitType !== splitFilter) return false;
-      if (monthFilter && !item.incurredAt.startsWith(monthFilter)) return false;
+      if (
+        monthFilter &&
+        !dateToYmdIST(new Date(item.incurredAt)).startsWith(monthFilter)
+      ) {
+        return false;
+      }
       if (q.length > 0) {
         const hit =
           item.title.toLowerCase().includes(q) ||

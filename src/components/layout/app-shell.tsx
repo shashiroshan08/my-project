@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -12,6 +13,7 @@ import {
   Home,
   Info,
   LayoutDashboard,
+  Loader2,
   LogOut,
   Menu,
   Plus,
@@ -25,8 +27,16 @@ import {
 import { RoomieFlowLogo } from "@/components/layout/logo";
 import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
-import { ExpenseFormModal } from "@/features/expenses/components/expense-form-modal";
+import { LinkPendingIndicator } from "@/components/ui/link-pending-indicator";
 import { authClient } from "@/lib/auth/client";
+
+const LazyExpenseFormModal = dynamic(
+  () =>
+    import("@/features/expenses/components/expense-form-modal").then(
+      (mod) => mod.ExpenseFormModal
+    ),
+  { ssr: false }
+);
 import { setActiveRoomAction } from "@/features/rooms/actions";
 import type { ExpenseMemberOptionDTO } from "@/lib/dal/expenses";
 import type { UserProfileDTO } from "@/lib/dal/profile";
@@ -71,7 +81,6 @@ interface AppShellProps {
   unreadNotificationCount: number;
   rooms: UserRoomSummaryDTO[];
   activeRoomId: string | null;
-  activeRoomMembers: ExpenseMemberOptionDTO[];
 }
 
 export function AppShell({
@@ -81,7 +90,6 @@ export function AppShell({
   unreadNotificationCount,
   rooms,
   activeRoomId,
-  activeRoomMembers,
 }: AppShellProps) {
   const pathname = usePathname();
   const router = useRouter();
@@ -89,6 +97,10 @@ export function AppShell({
   const [roomDropdownOpen, setRoomDropdownOpen] = useState(false);
   const [switchingRoom, setSwitchingRoom] = useState(false);
   const [expenseOpen, setExpenseOpen] = useState(false);
+  const [loadingMembers, setLoadingMembers] = useState(false);
+  const [membersByRoom, setMembersByRoom] = useState<
+    Record<string, ExpenseMemberOptionDTO[]>
+  >({});
   const [signingOut, setSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState<string | null>(null);
   const [resendingVerify, setResendingVerify] = useState(false);
@@ -120,6 +132,39 @@ export function AppShell({
   const displaySub = currentUser?.upiId || currentUser?.email || fallbackUser.upiId;
   const activeRoom = rooms.find((room) => room.id === activeRoomId) ?? rooms[0] ?? null;
   const unreadCount = unreadNotificationCount;
+  const activeRoomMembers = activeRoom ? membersByRoom[activeRoom.id] ?? [] : [];
+
+  const handleOpenAddExpense = async () => {
+    if (!activeRoom || loadingMembers) return;
+    setSignOutError(null);
+    if (membersByRoom[activeRoom.id]?.length) {
+      setExpenseOpen(true);
+      return;
+    }
+
+    setLoadingMembers(true);
+    try {
+      const res = await fetch(
+        `/api/rooms/${encodeURIComponent(activeRoom.id)}/members`,
+        { cache: "no-store" }
+      );
+      if (!res.ok) {
+        setSignOutError("Could not load room members for this expense. Please try again.");
+        return;
+      }
+      const data = (await res.json()) as { members?: ExpenseMemberOptionDTO[] };
+      if (!data.members || data.members.length === 0) {
+        setSignOutError("No active members found for this room.");
+        return;
+      }
+      setMembersByRoom((prev) => ({ ...prev, [activeRoom.id]: data.members! }));
+      setExpenseOpen(true);
+    } catch {
+      setSignOutError("Network error while loading room members.");
+    } finally {
+      setLoadingMembers(false);
+    }
+  };
 
   const handleSelectRoom = async (roomId: string) => {
     setRoomDropdownOpen(false);
@@ -127,7 +172,6 @@ export function AppShell({
     setSwitchingRoom(true);
     try {
       await setActiveRoomAction(roomId);
-      router.refresh();
     } finally {
       setSwitchingRoom(false);
     }
@@ -186,6 +230,7 @@ export function AppShell({
                 />
                 <span className="truncate">{item.label}</span>
               </span>
+              <LinkPendingIndicator className={active ? "text-white" : "text-sky-soft-300"} />
               {item.badge && (
                 <span
                   className={cn(
@@ -472,10 +517,14 @@ export function AppShell({
             <Button
               size="sm"
               className="h-9 px-3 sm:px-3.5"
-              disabled={!activeRoom || activeRoomMembers.length === 0}
-              onClick={() => setExpenseOpen(true)}
+              disabled={!activeRoom || loadingMembers}
+              onClick={() => void handleOpenAddExpense()}
             >
-              <Plus className="h-4 w-4" />
+              {loadingMembers ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Plus className="h-4 w-4" />
+              )}
               <span className="hidden sm:inline">Add Expense</span>
               <span className="sm:hidden">Add</span>
             </Button>
@@ -566,8 +615,8 @@ export function AppShell({
         </button>
       </nav>
 
-      {activeRoom && activeRoomMembers.length > 0 && (
-        <ExpenseFormModal
+      {activeRoom && expenseOpen && activeRoomMembers.length > 0 && (
+        <LazyExpenseFormModal
           key={activeRoom.id}
           open={expenseOpen}
           onClose={() => setExpenseOpen(false)}

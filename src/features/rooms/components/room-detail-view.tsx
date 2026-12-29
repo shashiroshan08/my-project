@@ -137,7 +137,6 @@ export function RoomDetailView({ room }: { room: RoomDetailDTO }) {
       setFeedback({ tone: result.ok ? "success" : "error", text: result.message });
       if (result.ok) {
         setEditOpen(false);
-        router.refresh();
       }
     });
   };
@@ -159,7 +158,6 @@ export function RoomDetailView({ room }: { room: RoomDetailDTO }) {
           shareUrl: result.data.shareUrl,
           expiresAt: result.data.expiresAt,
         });
-        router.refresh();
       }
     });
   };
@@ -169,7 +167,6 @@ export function RoomDetailView({ room }: { room: RoomDetailDTO }) {
     startTransition(async () => {
       const result = await revokeInviteAction(room.id, inviteId);
       setFeedback({ tone: result.ok ? "success" : "error", text: result.message });
-      if (result.ok) router.refresh();
     });
   };
 
@@ -178,7 +175,6 @@ export function RoomDetailView({ room }: { room: RoomDetailDTO }) {
     startTransition(async () => {
       const result = await updateMemberRoleAction(room.id, targetUserId, role);
       setFeedback({ tone: result.ok ? "success" : "error", text: result.message });
-      if (result.ok) router.refresh();
     });
   };
 
@@ -192,11 +188,9 @@ export function RoomDetailView({ room }: { room: RoomDetailDTO }) {
       if (action.kind === "REMOVE") {
         const result = await removeMemberAction(room.id, action.userId);
         setFeedback({ tone: result.ok ? "success" : "error", text: result.message });
-        if (result.ok) router.refresh();
       } else if (action.kind === "TRANSFER") {
         const result = await transferOwnershipAction(room.id, action.userId);
         setFeedback({ tone: result.ok ? "success" : "error", text: result.message });
-        if (result.ok) router.refresh();
       } else if (action.kind === "LEAVE") {
         const result = await leaveRoomAction(room.id);
         if (!result.ok) {
@@ -204,7 +198,6 @@ export function RoomDetailView({ room }: { room: RoomDetailDTO }) {
           return;
         }
         router.push("/rooms");
-        router.refresh();
       } else if (action.kind === "ARCHIVE") {
         const result = await archiveRoomAction(room.id);
         if (!result.ok) {
@@ -212,7 +205,6 @@ export function RoomDetailView({ room }: { room: RoomDetailDTO }) {
           return;
         }
         router.push("/rooms");
-        router.refresh();
       }
     });
   };

@@ -35,6 +35,7 @@ vi.mock("next/link", () => ({
     children?: React.ReactNode;
     [key: string]: unknown;
   }) => React.createElement("a", { href, ...props }, children),
+  useLinkStatus: () => ({ pending: false }),
 }));
 
 const mockGetVerifiedSession = vi.fn();
