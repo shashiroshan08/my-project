@@ -15,6 +15,7 @@ import {
   decodeTaskMeta,
   deriveTaskLifecycleStatus,
   getNowTimeIST,
+  isTaskActionDateReached,
   type TaskCategoryValue,
   type TaskLifecycleStatusValue,
   type TaskPriorityValue,
@@ -236,7 +237,9 @@ export const getRoomChoresDTO = cache(
         assignees.length > 0 || (row.assignedToUserId !== null && activeMemberSet.has(row.assignedToUserId));
 
       const canAct =
-        row.status === "PENDING" && (isPrivileged || isAssignedToMe || !hasAnyAssignee);
+        row.status === "PENDING" &&
+        isTaskActionDateReached(dueYmd, today) &&
+        (isPrivileged || isAssignedToMe || !hasAnyAssignee);
 
       const primaryDisplay =
         assignees.length > 0

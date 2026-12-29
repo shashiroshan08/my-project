@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   computeNextChoreDueDate,
   pickNextChoreAssignee,
@@ -9,6 +9,7 @@ import {
   encodeTaskMeta,
   formatDueTime12h,
   inferTaskCategoryFromArea,
+  isTaskActionDateReached,
   stripAssigneeFromEncodedNote,
 } from "@/lib/chores/task-metadata";
 
@@ -256,6 +257,8 @@ describe("household task metadata and lifecycle status", () => {
 
 describe("household task server actions (lifecycle, RBAC, concurrency)", () => {
   beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-28T18:30:00Z")); // midnight IST Dec 29
     vi.clearAllMocks();
     mockIsAuthConfigured.mockReturnValue(true);
     mockGetVerifiedSession.mockResolvedValue({ user: { id: "u1", name: "Aarav" } });
@@ -266,7 +269,10 @@ describe("household task server actions (lifecycle, RBAC, concurrency)", () => {
     });
   });
 
+  afterEach(() => vi.useRealTimers());
+
   function makeTaskDb(opts?: {
+    dueDate?: Date;
     isRecurring?: boolean;
     isActive?: boolean;
     status?: "PENDING" | "COMPLETED";
@@ -285,7 +291,7 @@ describe("household task server actions (lifecycle, RBAC, concurrency)", () => {
         choreId: "chore-1",
         roomId: "room-1",
         assignedToUserId: assigneeIds[0] ?? null,
-        dueDate: new Date("2026-12-29T06:30:00.000Z"),
+        dueDate: opts?.dueDate ?? new Date("2026-12-29T06:30:00.000Z"),
         status: opts?.status ?? ("PENDING" as "PENDING" | "COMPLETED"),
         completedAt: opts?.status === "COMPLETED" ? new Date() : null,
         completedByUserId: opts?.status === "COMPLETED" ? "u1" : null,
@@ -410,6 +416,24 @@ describe("household task server actions (lifecycle, RBAC, concurrency)", () => {
     const completed = await completeChoreOccurrenceAction("room-1", "occ-1", "All clean");
     expect(completed.ok).toBe(true);
     expect(state.occurrence.status).toBe("COMPLETED");
+  });
+
+  it("blocks early start and completion even for an owner; unlocks at midnight IST", async () => {
+    const state = makeTaskDb({ dueDate: new Date("2026-12-30T06:30:00Z") });
+    mockRequireRoomMember.mockResolvedValue({ roomId: "room-1", roomName: "Test", role: "OWNER" });
+    expect((await setChoreOccurrenceInProgressAction("room-1", "occ-1", true)).ok).toBe(false);
+    expect((await completeChoreOccurrenceAction("room-1", "occ-1")).ok).toBe(false);
+    expect(state.occurrence.status).toBe("PENDING");
+    vi.setSystemTime(new Date("2026-12-29T18:30:00Z"));
+    expect((await setChoreOccurrenceInProgressAction("room-1", "occ-1", true)).ok).toBe(true);
+    expect((await completeChoreOccurrenceAction("room-1", "occ-1")).ok).toBe(true);
+  });
+
+  it("uses calendar days, rejects invalid dates, and permits overdue actions", () => {
+    expect(isTaskActionDateReached("2026-12-30", "2026-12-29")).toBe(false);
+    expect(isTaskActionDateReached("2026-12-29", "2026-12-29")).toBe(true);
+    expect(isTaskActionDateReached("2026-12-28", "2026-12-29")).toBe(true);
+    expect(isTaskActionDateReached("2026-02-30", "2026-12-29")).toBe(false);
   });
 
   it("does not spawn a next occurrence for one-time tasks and blocks concurrent double completion", async () => {

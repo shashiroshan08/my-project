@@ -10,7 +10,7 @@
  *     for legacy plain-text notes.
  */
 
-import { diffDaysYmd } from "@/lib/bills/dates";
+import { diffDaysYmd, isValidDateYmd } from "@/lib/bills/dates";
 
 export const TASK_CATEGORIES = [
   "CLEANING",
@@ -256,6 +256,11 @@ export function formatDueTime12h(hhmm: string | null | undefined): string {
   const period = h >= 12 ? "PM" : "AM";
   const hour12 = h % 12 === 0 ? 12 : h % 12;
   return `${hour12}:${mStr} ${period}`;
+}
+
+/** Actions unlock on the scheduled IST calendar day, independent of due time. */
+export function isTaskActionDateReached(dueDateYmd: string, todayYmd: string): boolean {
+  return isValidDateYmd(dueDateYmd) && isValidDateYmd(todayYmd) && dueDateYmd <= todayYmd;
 }
 
 /**

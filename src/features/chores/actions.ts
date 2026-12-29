@@ -20,6 +20,7 @@ import {
   formatDueTime12h,
   inferTaskCategoryFromArea,
   isValidDueTime,
+  isTaskActionDateReached,
   TASK_CATEGORY_META,
 } from "@/lib/chores/task-metadata";
 import { computeEqualSplits, parseRupeesToPaise } from "@/lib/expenses/calc";
@@ -467,6 +468,10 @@ export async function completeChoreOccurrenceAction(
         };
       }
 
+      if (!isTaskActionDateReached(dateToYmdIST(target.dueDate), dateToYmdIST(now))) {
+        return { error: `Task is available from ${dateToYmdIST(target.dueDate)} (IST).` };
+      }
+
       const completedMetaNote = encodeTaskMeta({
         ...currentMeta,
         inProgress: false,
@@ -776,6 +781,7 @@ export async function setChoreOccurrenceInProgressAction(
           choreId: schema.choreOccurrences.choreId,
           assignedToUserId: schema.choreOccurrences.assignedToUserId,
           status: schema.choreOccurrences.status,
+          dueDate: schema.choreOccurrences.dueDate,
           note: schema.choreOccurrences.note,
           area: schema.chores.area,
           title: schema.chores.title,
@@ -802,6 +808,10 @@ export async function setChoreOccurrenceInProgressAction(
         meta.assigneeIds.includes(session.user.id);
       if (!isPrivileged && !isAssigned && meta.assigneeIds.length > 0) {
         return { error: "Only an assigned member or Admin can update task status." };
+      }
+
+      if (!isTaskActionDateReached(dateToYmdIST(target.dueDate), dateToYmdIST(now))) {
+        return { error: `Task is available from ${dateToYmdIST(target.dueDate)} (IST).` };
       }
 
       const nextNote = encodeTaskMeta({
