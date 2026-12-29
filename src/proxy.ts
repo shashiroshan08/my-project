@@ -84,11 +84,14 @@ export function proxy(request: NextRequest) {
     }
 
     if (isAuthPath(pathname) && sessionCookie) {
-      return applyCsp(
-        NextResponse.redirect(new URL("/dashboard", request.url)),
-        cspHeaderValue,
-        cspHeaderName
-      );
+      // Avoid redirect loops when requireSession() sends an expired/revoked cookie back to /login?session=expired
+      if (request.nextUrl.searchParams.get("session") !== "expired") {
+        return applyCsp(
+          NextResponse.redirect(new URL("/dashboard", request.url)),
+          cspHeaderValue,
+          cspHeaderName
+        );
+      }
     }
   }
 

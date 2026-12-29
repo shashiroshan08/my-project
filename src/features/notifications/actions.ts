@@ -5,7 +5,17 @@ import { and, count, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { getDb, schema } from "@/lib/db";
 import { getVerifiedSessionForAction } from "@/lib/dal/auth";
+import {
+  getNotificationsPageForUser,
+  NOTIFICATIONS_PAGE_SIZE,
+  type NotificationDTO,
+} from "@/lib/dal/notifications";
 import { isAuthConfigured } from "@/lib/env";
+
+const loadMoreSchema = z.object({
+  offset: z.number().int().min(0).max(10_000),
+  limit: z.number().int().min(1).max(100).optional(),
+});
 
 const toggleNotificationSchema = z.object({
   id: z.string().trim().min(1, "Notification ID is required").max(100),
@@ -98,6 +108,70 @@ export async function toggleNotificationReadAction(input: {
     return {
       ok: false,
       message: "Could not update notification status. Please try again.",
+    };
+  }
+}
+
+export async function loadMoreNotificationsAction(input: {
+  offset: number;
+  limit?: number;
+}): Promise<{
+  ok: boolean;
+  items: NotificationDTO[];
+  totalCount: number;
+  hasMore: boolean;
+  message?: string;
+}> {
+  if (!isAuthConfigured()) {
+    return {
+      ok: false,
+      items: [],
+      totalCount: 0,
+      hasMore: false,
+      message: "Database is not configured yet.",
+    };
+  }
+
+  const session = await getVerifiedSessionForAction();
+  if (!session) {
+    return {
+      ok: false,
+      items: [],
+      totalCount: 0,
+      hasMore: false,
+      message: "Your session has expired. Please sign in again.",
+    };
+  }
+
+  const parsed = loadMoreSchema.safeParse(input);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      items: [],
+      totalCount: 0,
+      hasMore: false,
+      message: "Invalid pagination request.",
+    };
+  }
+
+  try {
+    const page = await getNotificationsPageForUser(session.user.id, {
+      limit: parsed.data.limit ?? NOTIFICATIONS_PAGE_SIZE,
+      offset: parsed.data.offset,
+    });
+    return {
+      ok: true,
+      items: page.items,
+      totalCount: page.totalCount,
+      hasMore: page.hasMore,
+    };
+  } catch {
+    return {
+      ok: false,
+      items: [],
+      totalCount: 0,
+      hasMore: false,
+      message: "Could not load older notifications. Please try again.",
     };
   }
 }

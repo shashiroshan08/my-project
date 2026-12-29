@@ -115,12 +115,14 @@ export function LoginForm({
   nextPath,
   oauthError,
   resetSuccess = false,
+  sessionExpired = false,
 }: {
   authConfigured: boolean;
   googleEnabled?: boolean;
   nextPath?: string;
   oauthError?: string;
   resetSuccess?: boolean;
+  sessionExpired?: boolean;
 }) {
   const router = useRouter();
   const [email, setEmail] = useState("");
@@ -174,7 +176,7 @@ export function LoginForm({
       <CardContent className="p-6 sm:p-8">
         <h2 className="text-2xl font-extrabold tracking-tight text-navy-900">Welcome back</h2>
         <p className="mt-1 text-sm text-ink-500">
-          Sign in to manage your flat&apos;s expenses, bills, and chores.
+          Sign in to manage your flat&apos;s expenses, bills, and household tasks.
         </p>
 
         {!authConfigured && (
@@ -187,6 +189,16 @@ export function LoginForm({
               <code className="font-mono font-semibold">.env.local</code>, push the schema,
               and restart the dev server.
             </span>
+          </div>
+        )}
+
+        {sessionExpired && !resetSuccess && !formError && (
+          <div
+            role="status"
+            className="mt-5 flex items-start gap-2.5 rounded-xl border border-sky-soft-200 bg-sky-soft-50 p-3 text-xs font-medium text-royal-800"
+          >
+            <Info className="mt-0.5 h-4 w-4 shrink-0 text-royal-700" />
+            <span>Your session expired or was signed out. Please sign in again.</span>
           </div>
         )}
 
@@ -302,7 +314,10 @@ export function LoginForm({
 
         <p className="mt-6 text-center text-xs text-ink-500">
           New to RoomieFlow?{" "}
-          <Link href="/signup" className="font-semibold text-royal-700 hover:underline">
+          <Link
+            href={nextPath ? `/signup?next=${encodeURIComponent(target)}` : "/signup"}
+            className="font-semibold text-royal-700 hover:underline"
+          >
             Create an account
           </Link>
         </p>
@@ -314,9 +329,11 @@ export function LoginForm({
 export function SignupForm({
   authConfigured,
   googleEnabled = false,
+  nextPath,
 }: {
   authConfigured: boolean;
   googleEnabled?: boolean;
+  nextPath?: string;
 }) {
   const router = useRouter();
   const [name, setName] = useState("");
@@ -326,6 +343,8 @@ export function SignupForm({
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+
+  const target = getSafeRedirectPath(nextPath, "/dashboard");
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -358,7 +377,7 @@ export function SignupForm({
         return;
       }
 
-      router.push("/dashboard");
+      router.push(target);
       router.refresh();
     } catch {
       setFormError("Could not reach the authentication server. Please try again.");
@@ -402,7 +421,7 @@ export function SignupForm({
 
         {googleEnabled && (
           <GoogleSignInSection
-            callbackURL="/dashboard"
+            callbackURL={target}
             disabled={!authConfigured || submitting}
             onError={setFormError}
           />
@@ -499,7 +518,10 @@ export function SignupForm({
 
         <p className="mt-6 text-center text-xs text-ink-500">
           Already have an account?{" "}
-          <Link href="/login" className="font-semibold text-royal-700 hover:underline">
+          <Link
+            href={nextPath ? `/login?next=${encodeURIComponent(target)}` : "/login"}
+            className="font-semibold text-royal-700 hover:underline"
+          >
             Sign in
           </Link>
         </p>

@@ -21,6 +21,11 @@ import {
   buildSmartInsights,
   type CategorySpendSummary,
 } from "@/lib/analytics/insights";
+import {
+  decodeTaskMeta,
+  deriveTaskLifecycleStatus,
+  getNowTimeIST,
+} from "@/lib/chores/task-metadata";
 import type { SmartInsight } from "@/types/domain";
 
 const UTILITY_CATEGORIES = new Set<ExpenseCategoryValue>([
@@ -319,21 +324,39 @@ export const getRoomAnalyticsDTO = cache(
         ),
       getRoomOpenBillCounts(roomId),
       db
-        .select({ dueDate: schema.choreOccurrences.dueDate })
+        .select({
+          dueDate: schema.choreOccurrences.dueDate,
+          assignedToUserId: schema.choreOccurrences.assignedToUserId,
+          note: schema.choreOccurrences.note,
+          area: schema.chores.area,
+        })
         .from(schema.choreOccurrences)
+        .innerJoin(schema.chores, eq(schema.chores.id, schema.choreOccurrences.choreId))
         .where(
           and(
             eq(schema.choreOccurrences.roomId, roomId),
-            eq(schema.choreOccurrences.status, "PENDING")
+            eq(schema.choreOccurrences.status, "PENDING"),
+            eq(schema.chores.isActive, true)
           )
         ),
     ]);
 
     const todayYmd = getTodayDateIST();
+    const nowTimeIST = getNowTimeIST();
 
-    const overdueChoresCount = choreRows.filter(
-      (c) => dateToYmdIST(c.dueDate) < todayYmd
-    ).length;
+    const overdueChoresCount = choreRows.filter((c) => {
+      const meta = decodeTaskMeta(c.note, c.area, c.assignedToUserId);
+      return (
+        deriveTaskLifecycleStatus({
+          dbStatus: "PENDING",
+          dueDateYmd: dateToYmdIST(c.dueDate),
+          dueTime: meta.dueTime,
+          inProgress: meta.inProgress,
+          todayYmd,
+          nowTimeIST,
+        }) === "OVERDUE"
+      );
+    }).length;
 
     const insights = buildSmartInsights({
       roomName: membership.roomName,

@@ -245,7 +245,13 @@ export default async function DashboardPage() {
                 </div>
               </div>
               <p className="mt-3 text-2xl font-extrabold tracking-tight tabular-nums text-navy-900">
-                {chores ? chores.pendingCount + chores.inProgressCount + chores.overdueCount : openChores.length} pending
+                {chores
+                  ? chores.upcomingCount +
+                    chores.pendingCount +
+                    chores.inProgressCount +
+                    chores.overdueCount
+                  : openChores.length}{" "}
+                open
               </p>
               <p className="mt-1.5 text-xs text-ink-500">
                 {chores?.myOpenCount ?? 0} assigned to you · {chores?.overdueCount ?? 0} overdue

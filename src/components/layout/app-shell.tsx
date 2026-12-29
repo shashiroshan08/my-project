@@ -137,11 +137,8 @@ export function AppShell({
   const handleOpenAddExpense = async () => {
     if (!activeRoom || loadingMembers) return;
     setSignOutError(null);
-    if (membersByRoom[activeRoom.id]?.length) {
-      setExpenseOpen(true);
-      return;
-    }
 
+    // Always refresh active room members on open so newly joined/removed/renamed roommates stay current
     setLoadingMembers(true);
     try {
       const res = await fetch(

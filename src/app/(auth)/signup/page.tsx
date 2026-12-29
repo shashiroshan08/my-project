@@ -3,9 +3,20 @@ import { isAuthConfigured, isGoogleOAuthConfigured } from "@/lib/env";
 
 export const dynamic = "force-dynamic";
 
-export default function SignupPage() {
+export default async function SignupPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ next?: string }>;
+}) {
+  const params = await searchParams;
   const authConfigured = isAuthConfigured();
   const googleEnabled = authConfigured && isGoogleOAuthConfigured();
 
-  return <SignupForm authConfigured={authConfigured} googleEnabled={googleEnabled} />;
+  return (
+    <SignupForm
+      authConfigured={authConfigured}
+      googleEnabled={googleEnabled}
+      nextPath={params.next}
+    />
+  );
 }

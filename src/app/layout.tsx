@@ -23,13 +23,13 @@ export const metadata: Metadata = {
     template: "%s | RoomieFlow",
   },
   description:
-    "Split rent, track utilities, automate chores, and stay balanced with your roommates. Built for college students and young professionals in India.",
+    "Split rent, track utilities, manage household tasks, and stay balanced with your roommates. Built for college students and young professionals in India.",
   applicationName: "RoomieFlow",
   keywords: [
     "roommate expense tracker",
     "shared living India",
     "rent splitter",
-    "chore tracker",
+    "household task tracker",
     "flatmate app",
     "UPI bill split",
   ],

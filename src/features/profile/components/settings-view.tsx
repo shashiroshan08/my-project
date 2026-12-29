@@ -1217,7 +1217,7 @@ function SettingsWorkspace({
                     {
                       key: "weeklySummary" as const,
                       label: "Weekly spend digest",
-                      desc: "Summary preference for budget and balance updates",
+                      desc: "Saved preference only — automated weekly digest delivery is not enabled yet",
                     },
                   ].map((item) => {
                     const enabled = prefs[item.key];

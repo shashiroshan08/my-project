@@ -142,7 +142,7 @@ export function InviteJoinCard({ code, preview, isSignedIn }: InviteJoinCardProp
                 <ArrowRight className="h-4 w-4" />
               </Link>
               <Link
-                href="/signup"
+                href={`/signup?next=${encodeURIComponent(`/invite/${code}`)}`}
                 className={buttonVariants({ variant: "outline", className: "h-10 w-full" })}
               >
                 New here? Create an Account

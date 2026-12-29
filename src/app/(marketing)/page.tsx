@@ -43,7 +43,7 @@ const MODULES = [
   },
   {
     icon: ClipboardCheck,
-    title: "Fair Chore Management",
+    title: "Fair Household Tasks",
     description:
       "Automatic rotation schedules for kitchen wipe-downs, trash duty, and water refills so everyone contributes fairly.",
   },
@@ -69,7 +69,7 @@ const MODULES = [
     icon: Bell,
     title: "Reminders & Notifications",
     description:
-      "Timely alerts for rent deadlines, pending UPI confirmations, and assigned chores without noisy group chats.",
+      "Timely alerts for rent deadlines, pending UPI confirmations, and assigned household tasks without noisy group chats.",
   },
 ];
 
@@ -82,9 +82,9 @@ const STEPS = [
   },
   {
     step: "02",
-    title: "Log expenses, bills & chores",
+    title: "Log expenses, bills & household tasks",
     description:
-      "Split rent, cook salaries, Blinkit runs, and electricity bills with zero rounding errors while rotating weekly chores.",
+      "Split rent, cook salaries, Blinkit runs, and electricity bills with zero rounding errors while rotating weekly household tasks.",
   },
   {
     step: "03",
@@ -228,7 +228,7 @@ export default function LandingPage() {
                     title: "Kitchen Counter Wipe",
                     sub: "Assigned to Arjun · Today",
                     amount: "5-day streak",
-                    badge: "Chore",
+                    badge: "Task",
                     variant: "default" as const,
                   },
                 ].map((row) => (

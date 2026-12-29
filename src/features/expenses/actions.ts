@@ -22,6 +22,7 @@ import {
   buildExpenseDedupeKey,
   buildSettlementDedupeKey,
 } from "@/lib/notifications/targets";
+import { filterUsersByNotificationPref } from "@/lib/notifications/prefs";
 import {
   createSettlementSchema,
   deleteExpenseSchema,
@@ -55,6 +56,7 @@ function collectFieldErrors(
 function revalidateExpenseViews(roomId: string, expenseId?: string) {
   revalidatePath("/expenses");
   revalidatePath("/expenses/balances");
+  revalidatePath("/analytics");
   if (expenseId) revalidatePath(`/expenses/${expenseId}`);
   revalidatePath(`/rooms/${roomId}`);
   revalidatePath("/dashboard");
@@ -226,23 +228,33 @@ export async function createExpenseAction(
         createdAt: now,
       });
 
-      // Notify participants other than the actor
-      const notifyTargets = computed.splits.filter(
+      // Notify participants other than the actor who opted into expenseAlerts
+      const candidateTargets = computed.splits.filter(
         (split) => split.userId !== session.user.id && split.sharePaise > 0
       );
 
-      if (notifyTargets.length > 0) {
-        await tx.insert(schema.notifications).values(
-          notifyTargets.map((target) => ({
-            id: randomUUID(),
-            userId: target.userId,
-            type: "EXPENSE" as const,
-            title: `New expense: ${data.title}`,
-            body: `${session.user.name} logged ${formatINR(amountPaise)} in ${auth.roomName}. Your share: ${formatINR(target.sharePaise)}.`,
-            dedupeKey: buildExpenseDedupeKey("created", expenseId, target.userId),
-            createdAt: now,
-          }))
+      if (candidateTargets.length > 0) {
+        const allowedIds = new Set(
+          await filterUsersByNotificationPref(
+            tx,
+            candidateTargets.map((t) => t.userId),
+            "expenseAlerts"
+          )
         );
+        const notifyTargets = candidateTargets.filter((t) => allowedIds.has(t.userId));
+        if (notifyTargets.length > 0) {
+          await tx.insert(schema.notifications).values(
+            notifyTargets.map((target) => ({
+              id: randomUUID(),
+              userId: target.userId,
+              type: "EXPENSE" as const,
+              title: `New expense: ${data.title}`,
+              body: `${session.user.name} logged ${formatINR(amountPaise)} in ${auth.roomName}. Your share: ${formatINR(target.sharePaise)}.`,
+              dedupeKey: buildExpenseDedupeKey("created", expenseId, target.userId),
+              createdAt: now,
+            }))
+          );
+        }
       }
 
       return { expenseId };
@@ -398,25 +410,32 @@ export async function updateExpenseAction(
         createdAt: now,
       });
 
-      const notifyUserIds = Array.from(
+      const candidateUserIds = Array.from(
         new Set([
           existing.paidByUserId,
           ...computed.splits.map((s) => s.userId),
         ])
       ).filter((uid) => uid !== session.user.id);
 
-      if (notifyUserIds.length > 0) {
-        await tx.insert(schema.notifications).values(
-          notifyUserIds.map((uid) => ({
-            id: randomUUID(),
-            userId: uid,
-            type: "EXPENSE" as const,
-            title: `Expense updated: ${data.title}`,
-            body: `${session.user.name} updated this expense in ${auth.roomName} to ${formatINR(amountPaise)}.`,
-            dedupeKey: buildExpenseDedupeKey("updated", existing.id, uid, now.getTime()),
-            createdAt: now,
-          }))
+      if (candidateUserIds.length > 0) {
+        const notifyUserIds = await filterUsersByNotificationPref(
+          tx,
+          candidateUserIds,
+          "expenseAlerts"
         );
+        if (notifyUserIds.length > 0) {
+          await tx.insert(schema.notifications).values(
+            notifyUserIds.map((uid) => ({
+              id: randomUUID(),
+              userId: uid,
+              type: "EXPENSE" as const,
+              title: `Expense updated: ${data.title}`,
+              body: `${session.user.name} updated this expense in ${auth.roomName} to ${formatINR(amountPaise)}.`,
+              dedupeKey: buildExpenseDedupeKey("updated", existing.id, uid, now.getTime()),
+              createdAt: now,
+            }))
+          );
+        }
       }
 
       return { ok: true };
@@ -523,22 +542,29 @@ export async function deleteExpenseAction(
         .from(schema.expenseSplits)
         .where(eq(schema.expenseSplits.expenseId, existing.id));
 
-      const notifyUserIds = Array.from(
+      const candidateUserIds = Array.from(
         new Set([existing.paidByUserId, ...participants.map((p) => p.userId)])
       ).filter((uid) => uid !== session.user.id);
 
-      if (notifyUserIds.length > 0) {
-        await tx.insert(schema.notifications).values(
-          notifyUserIds.map((uid) => ({
-            id: randomUUID(),
-            userId: uid,
-            type: "EXPENSE" as const,
-            title: `Expense deleted: ${existing.title}`,
-            body: `${session.user.name} removed ${formatINR(existing.amountPaise)} from ${auth.roomName}. Balances were recalculated.`,
-            dedupeKey: buildExpenseDedupeKey("deleted", existing.id, uid),
-            createdAt: now,
-          }))
+      if (candidateUserIds.length > 0) {
+        const notifyUserIds = await filterUsersByNotificationPref(
+          tx,
+          candidateUserIds,
+          "expenseAlerts"
         );
+        if (notifyUserIds.length > 0) {
+          await tx.insert(schema.notifications).values(
+            notifyUserIds.map((uid) => ({
+              id: randomUUID(),
+              userId: uid,
+              type: "EXPENSE" as const,
+              title: `Expense deleted: ${existing.title}`,
+              body: `${session.user.name} removed ${formatINR(existing.amountPaise)} from ${auth.roomName}. Balances were recalculated.`,
+              dedupeKey: buildExpenseDedupeKey("deleted", existing.id, uid),
+              createdAt: now,
+            }))
+          );
+        }
       }
 
       return { title: existing.title };
@@ -752,15 +778,22 @@ export async function createSettlementAction(
         createdAt: now,
       });
 
-      await tx.insert(schema.notifications).values({
-        id: randomUUID(),
-        userId: data.toUserId,
-        type: "SETTLEMENT",
-        title: `${session.user.name} marked ${formatINR(amountPaise)} as paid`,
-        body: `Open Balances in ${auth.roomName} to confirm receipt after checking your ${data.method} account.`,
-        dedupeKey: buildSettlementDedupeKey("marked", settlementId, data.toUserId),
-        createdAt: now,
-      });
+      const allowedPayee = await filterUsersByNotificationPref(
+        tx,
+        [data.toUserId],
+        "expenseAlerts"
+      );
+      if (allowedPayee.length > 0) {
+        await tx.insert(schema.notifications).values({
+          id: randomUUID(),
+          userId: data.toUserId,
+          type: "SETTLEMENT",
+          title: `${session.user.name} marked ${formatINR(amountPaise)} as paid`,
+          body: `Open Balances in ${auth.roomName} to confirm receipt after checking your ${data.method} account.`,
+          dedupeKey: buildSettlementDedupeKey("marked", settlementId, data.toUserId),
+          createdAt: now,
+        });
+      }
 
       return { payeeName: payee.name };
     });
@@ -865,15 +898,22 @@ export async function confirmSettlementAction(
         createdAt: now,
       });
 
-      await tx.insert(schema.notifications).values({
-        id: randomUUID(),
-        userId: row.fromUserId,
-        type: "SETTLEMENT",
-        title: `Settlement confirmed (${formatINR(row.amountPaise)})`,
-        body: `${session.user.name} confirmed your payment in ${auth.roomName}. Flat balances are updated.`,
-        dedupeKey: buildSettlementDedupeKey("confirmed", row.id, row.fromUserId),
-        createdAt: now,
-      });
+      const allowedPayer = await filterUsersByNotificationPref(
+        tx,
+        [row.fromUserId],
+        "expenseAlerts"
+      );
+      if (allowedPayer.length > 0) {
+        await tx.insert(schema.notifications).values({
+          id: randomUUID(),
+          userId: row.fromUserId,
+          type: "SETTLEMENT",
+          title: `Settlement confirmed (${formatINR(row.amountPaise)})`,
+          body: `${session.user.name} confirmed your payment in ${auth.roomName}. Flat balances are updated.`,
+          dedupeKey: buildSettlementDedupeKey("confirmed", row.id, row.fromUserId),
+          createdAt: now,
+        });
+      }
 
       return { ok: true };
     });
@@ -995,19 +1035,26 @@ export async function rejectSettlementAction(
       });
 
       const notifyUserId = isPayee ? existing.fromUserId : existing.toUserId;
-      await tx.insert(schema.notifications).values({
-        id: randomUUID(),
-        userId: notifyUserId,
-        type: "SETTLEMENT",
-        title: `Settlement ${label} (${formatINR(existing.amountPaise)})`,
-        body: `${session.user.name} ${label} the pending settlement in ${auth.roomName}. Balances remain unchanged.`,
-        dedupeKey: buildSettlementDedupeKey(
-          isPayee ? "rejected" : "cancelled",
-          existing.id,
-          notifyUserId
-        ),
-        createdAt: now,
-      });
+      const allowedRecipient = await filterUsersByNotificationPref(
+        tx,
+        [notifyUserId],
+        "expenseAlerts"
+      );
+      if (allowedRecipient.length > 0) {
+        await tx.insert(schema.notifications).values({
+          id: randomUUID(),
+          userId: notifyUserId,
+          type: "SETTLEMENT",
+          title: `Settlement ${label} (${formatINR(existing.amountPaise)})`,
+          body: `${session.user.name} ${label} the pending settlement in ${auth.roomName}. Balances remain unchanged.`,
+          dedupeKey: buildSettlementDedupeKey(
+            isPayee ? "rejected" : "cancelled",
+            existing.id,
+            notifyUserId
+          ),
+          createdAt: now,
+        });
+      }
 
       return { label };
     });

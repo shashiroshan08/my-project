@@ -11,6 +11,7 @@ import {
   invalidateBillCycleCache,
 } from "@/lib/dal/bills";
 import { invalidateRoomReminderCache } from "@/lib/reminders/engine";
+import { filterUsersByNotificationPref } from "@/lib/notifications/prefs";
 import { requireRoomMember } from "@/lib/dal/rooms";
 import { isAuthConfigured } from "@/lib/env";
 import {
@@ -70,6 +71,7 @@ function revalidateBillViews(
   revalidatePath("/bills");
   revalidatePath("/expenses");
   revalidatePath("/expenses/balances");
+  revalidatePath("/analytics");
   if (expenseId) revalidatePath(`/expenses/${expenseId}`);
   revalidatePath(`/rooms/${roomId}`);
   revalidatePath("/dashboard");
@@ -698,6 +700,12 @@ export async function payBillCycleAction(
           id: schema.billCycles.id,
           recurringBillId: schema.billCycles.recurringBillId,
           billingMonth: schema.billCycles.billingMonth,
+          titleSnapshot: schema.billCycles.titleSnapshot,
+          providerSnapshot: schema.billCycles.providerSnapshot,
+          categorySnapshot: schema.billCycles.categorySnapshot,
+          dueDaySnapshot: schema.billCycles.dueDaySnapshot,
+          splitTypeSnapshot: schema.billCycles.splitTypeSnapshot,
+          splitConfigSnapshot: schema.billCycles.splitConfigSnapshot,
         });
 
       if (claimed.length === 0) {
@@ -706,49 +714,70 @@ export async function payBillCycleAction(
 
       const cycle = claimed[0];
 
+      // Always prefer frozen cycle snapshot columns; only query live template as fallback
+      // for legacy pre-snapshot rows where individual snapshot fields are null.
+      const needsTemplateFallback =
+        cycle.titleSnapshot === null ||
+        cycle.categorySnapshot === null ||
+        cycle.dueDaySnapshot === null ||
+        cycle.splitTypeSnapshot === null ||
+        cycle.splitConfigSnapshot === null;
+
       const [templateRows, memberRows] = await Promise.all([
-        tx
-          .select({
-            title: schema.recurringBills.title,
-            provider: schema.recurringBills.provider,
-            category: schema.recurringBills.category,
-            dueDay: schema.recurringBills.dueDay,
-            splitType: schema.recurringBills.splitType,
-            splitConfigJson: schema.recurringBills.splitConfigJson,
-          })
-          .from(schema.recurringBills)
-          .where(eq(schema.recurringBills.id, cycle.recurringBillId))
-          .limit(1),
+        needsTemplateFallback
+          ? tx
+              .select({
+                title: schema.recurringBills.title,
+                provider: schema.recurringBills.provider,
+                category: schema.recurringBills.category,
+                dueDay: schema.recurringBills.dueDay,
+                splitType: schema.recurringBills.splitType,
+                splitConfigJson: schema.recurringBills.splitConfigJson,
+              })
+              .from(schema.recurringBills)
+              .where(eq(schema.recurringBills.id, cycle.recurringBillId))
+              .limit(1)
+          : Promise.resolve([]),
         tx
           .select({ userId: schema.roomMembers.userId })
           .from(schema.roomMembers)
           .where(eq(schema.roomMembers.roomId, data.roomId)),
       ]);
 
-      const template = templateRows[0];
+      const template = templateRows[0] ?? null;
       const activeMemberIds = memberRows.map((m) => m.userId);
-      if (!template || !activeMemberIds.includes(data.paidByUserId)) {
+      if ((needsTemplateFallback && !template) || !activeMemberIds.includes(data.paidByUserId)) {
         throw new Error("Invalid bill template or payer.");
       }
 
-      // Freeze snapshot columns permanently on payment so future template edits never alter paid history.
+      const resolvedTitle = cycle.titleSnapshot ?? template!.title;
+      const resolvedProvider =
+        cycle.titleSnapshot !== null ? cycle.providerSnapshot : (template?.provider ?? null);
+      const resolvedCategory = cycle.categorySnapshot ?? template!.category;
+      const resolvedDueDay = cycle.dueDaySnapshot ?? template!.dueDay;
+      const resolvedSplitType = cycle.splitTypeSnapshot ?? template!.splitType;
+      const resolvedSplitConfig =
+        cycle.splitConfigSnapshot ?? template?.splitConfigJson ?? {};
+
+      // Freeze snapshot columns on payment ONLY when not already captured, so historical
+      // unpaid cycles NEVER have their frozen snapshot overwritten by later template edits.
       const splits = resolveBillPaymentSplits(
         actualPaise,
-        template.splitType,
-        template.splitConfigJson ?? {},
+        resolvedSplitType,
+        resolvedSplitConfig,
         activeMemberIds
       );
 
-      const expenseTitle = `${template.title} (${cycle.billingMonth})`;
+      const expenseTitle = `${resolvedTitle} (${cycle.billingMonth})`;
       await tx.insert(schema.expenses).values({
         id: expenseId,
         roomId: data.roomId,
         paidByUserId: data.paidByUserId,
         createdByUserId: session.user.id,
         title: expenseTitle,
-        category: template.category,
+        category: resolvedCategory,
         amountPaise: actualPaise,
-        splitType: template.splitType,
+        splitType: resolvedSplitType,
         incurredAt: paidAt,
         note: data.note || `Logged from Rent & Utilities (${cycle.billingMonth})`,
         createdAt: now,
@@ -770,12 +799,12 @@ export async function payBillCycleAction(
         .update(schema.billCycles)
         .set({
           linkedExpenseId: expenseId,
-          titleSnapshot: template.title,
-          providerSnapshot: template.provider,
-          categorySnapshot: template.category,
-          dueDaySnapshot: template.dueDay,
-          splitTypeSnapshot: template.splitType,
-          splitConfigSnapshot: template.splitConfigJson ?? {},
+          titleSnapshot: resolvedTitle,
+          providerSnapshot: resolvedProvider,
+          categorySnapshot: resolvedCategory,
+          dueDaySnapshot: resolvedDueDay,
+          splitTypeSnapshot: resolvedSplitType,
+          splitConfigSnapshot: resolvedSplitConfig,
           updatedAt: now,
         })
         .where(eq(schema.billCycles.id, cycle.id));
@@ -791,22 +820,32 @@ export async function payBillCycleAction(
         createdAt: now,
       });
 
-      const notifyTargets = splits.filter((s) => s.userId !== session.user.id);
-      if (notifyTargets.length > 0) {
-        await tx.insert(schema.notifications).values(
-          notifyTargets.map((target) => ({
-            id: randomUUID(),
-            userId: target.userId,
-            type: "BILL" as const,
-            title: `Bill paid: ${template.title}`,
-            body: `${session.user.name} logged ${formatINR(actualPaise)} for ${cycle.billingMonth} in ${auth.roomName}. Your share: ${formatINR(target.sharePaise)}.`,
-            dedupeKey: buildBillPaidDedupeKey(cycle.id, expenseId, target.userId),
-            createdAt: now,
-          }))
+      const candidateTargets = splits.filter((s) => s.userId !== session.user.id);
+      if (candidateTargets.length > 0) {
+        const allowedIds = new Set(
+          await filterUsersByNotificationPref(
+            tx,
+            candidateTargets.map((t) => t.userId),
+            "expenseAlerts"
+          )
         );
+        const notifyTargets = candidateTargets.filter((t) => allowedIds.has(t.userId));
+        if (notifyTargets.length > 0) {
+          await tx.insert(schema.notifications).values(
+            notifyTargets.map((target) => ({
+              id: randomUUID(),
+              userId: target.userId,
+              type: "BILL" as const,
+              title: `Bill paid: ${resolvedTitle}`,
+              body: `${session.user.name} logged ${formatINR(actualPaise)} for ${cycle.billingMonth} in ${auth.roomName}. Your share: ${formatINR(target.sharePaise)}.`,
+              dedupeKey: buildBillPaidDedupeKey(cycle.id, expenseId, target.userId),
+              createdAt: now,
+            }))
+          );
+        }
       }
 
-      return { expenseId, title: template.title };
+      return { expenseId, title: resolvedTitle };
     });
 
     if ("error" in outcome && outcome.error) {

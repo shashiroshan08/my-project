@@ -50,12 +50,29 @@ export async function GET(request: Request) {
   const currentMonth = getCurrentBillingMonthIST();
   const nextMonth = shiftBillingMonth(currentMonth, 1);
 
+  const CRON_ROOM_CONCURRENCY = 4;
   let cyclesCreated = 0;
   let createdCount = 0;
-  for (const room of activeRooms) {
-    cyclesCreated += await ensureMonthBillCycles(room.id, currentMonth, { force: true });
-    cyclesCreated += await ensureMonthBillCycles(room.id, nextMonth, { force: true });
-    createdCount += await syncRoomReminders(room.id, { force: true });
+
+  for (let i = 0; i < activeRooms.length; i += CRON_ROOM_CONCURRENCY) {
+    const batch = activeRooms.slice(i, i + CRON_ROOM_CONCURRENCY);
+    const results = await Promise.all(
+      batch.map(async (room) => {
+        const [curCycles, nextCycles] = await Promise.all([
+          ensureMonthBillCycles(room.id, currentMonth, { force: true }),
+          ensureMonthBillCycles(room.id, nextMonth, { force: true }),
+        ]);
+        const reminders = await syncRoomReminders(room.id, { force: true });
+        return {
+          cycles: curCycles + nextCycles,
+          reminders,
+        };
+      })
+    );
+    for (const r of results) {
+      cyclesCreated += r.cycles;
+      createdCount += r.reminders;
+    }
   }
 
   const rateLimitRowsPruned = await pruneExpiredRateLimits().catch(() => 0);

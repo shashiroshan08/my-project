@@ -27,6 +27,14 @@ export interface NotificationDTO {
   targetUnavailableReason: string | null;
 }
 
+export const NOTIFICATIONS_PAGE_SIZE = 50;
+
+export interface NotificationsPageDTO {
+  items: NotificationDTO[];
+  totalCount: number;
+  hasMore: boolean;
+}
+
 declare global {
   var __roomieflowOnboardedUsers: Set<string> | undefined;
 }
@@ -136,8 +144,10 @@ async function resolveNotificationTargets(
               id: schema.choreOccurrences.id,
               roomId: schema.choreOccurrences.roomId,
               status: schema.choreOccurrences.status,
+              choreIsActive: schema.chores.isActive,
             })
             .from(schema.choreOccurrences)
+            .innerJoin(schema.chores, eq(schema.chores.id, schema.choreOccurrences.choreId))
             .where(inArray(schema.choreOccurrences.id, Array.from(choreIds)))
         : Promise.resolve([]),
       expenseIds.size > 0
@@ -254,6 +264,14 @@ async function resolveNotificationTargets(
         });
         continue;
       }
+      if (occ.status !== "COMPLETED" && !occ.choreIsActive) {
+        results.set(row.id, {
+          targetHref: null,
+          targetLabel: null,
+          targetUnavailableReason: "This household task schedule was archived.",
+        });
+        continue;
+      }
       const tabParam = occ.status === "COMPLETED" ? "&tab=HISTORY" : "";
       results.set(row.id, {
         targetHref: `/chores?occurrence=${encodeURIComponent(occ.id)}${tabParam}`,
@@ -345,17 +363,18 @@ async function resolveNotificationTargets(
   return results;
 }
 
-export const getNotificationsForCurrentUser = cache(
-  async (): Promise<NotificationDTO[]> => {
-    if (!isAuthConfigured()) return [];
+export async function getNotificationsPageForUser(
+  userId: string,
+  options?: { limit?: number; offset?: number }
+): Promise<NotificationsPageDTO> {
+  const limit = Math.max(1, Math.min(options?.limit ?? NOTIFICATIONS_PAGE_SIZE, 100));
+  const offset = Math.max(0, options?.offset ?? 0);
 
-    const session = await getCurrentSession();
-    if (!session) return [];
+  await ensureOnboardingForExistingUser(userId);
 
-    await ensureOnboardingForExistingUser(session.user.id);
-
-    const db = getDb();
-    const rows = await db
+  const db = getDb();
+  const [rows, totalRows] = await Promise.all([
+    db
       .select({
         id: schema.notifications.id,
         type: schema.notifications.type,
@@ -366,25 +385,57 @@ export const getNotificationsForCurrentUser = cache(
         createdAt: schema.notifications.createdAt,
       })
       .from(schema.notifications)
-      .where(eq(schema.notifications.userId, session.user.id))
-      .orderBy(desc(schema.notifications.createdAt));
+      .where(eq(schema.notifications.userId, userId))
+      .orderBy(desc(schema.notifications.createdAt))
+      .limit(limit)
+      .offset(offset),
+    db
+      .select({ total: count() })
+      .from(schema.notifications)
+      .where(eq(schema.notifications.userId, userId)),
+  ]);
 
-    const targetMap = await resolveNotificationTargets(session.user.id, rows);
+  const totalCount = totalRows[0]?.total ?? 0;
+  const targetMap = await resolveNotificationTargets(userId, rows);
 
-    return rows.map((row) => {
-      const target = targetMap.get(row.id);
-      return {
-        id: row.id,
-        type: row.type,
-        title: row.title,
-        body: row.body,
-        readAt: row.readAt ? row.readAt.toISOString() : null,
-        createdAt: row.createdAt.toISOString(),
-        targetHref: target?.targetHref ?? null,
-        targetLabel: target?.targetLabel ?? null,
-        targetUnavailableReason: target?.targetUnavailableReason ?? null,
-      };
-    });
+  const items: NotificationDTO[] = rows.map((row) => {
+    const target = targetMap.get(row.id);
+    return {
+      id: row.id,
+      type: row.type,
+      title: row.title,
+      body: row.body,
+      readAt: row.readAt ? row.readAt.toISOString() : null,
+      createdAt: row.createdAt.toISOString(),
+      targetHref: target?.targetHref ?? null,
+      targetLabel: target?.targetLabel ?? null,
+      targetUnavailableReason: target?.targetUnavailableReason ?? null,
+    };
+  });
+
+  return {
+    items,
+    totalCount,
+    hasMore: offset + items.length < totalCount,
+  };
+}
+
+export const getNotificationsPageForCurrentUser = cache(
+  async (
+    limit: number = NOTIFICATIONS_PAGE_SIZE,
+    offset: number = 0
+  ): Promise<NotificationsPageDTO> => {
+    if (!isAuthConfigured()) return { items: [], totalCount: 0, hasMore: false };
+    const session = await getCurrentSession();
+    if (!session) return { items: [], totalCount: 0, hasMore: false };
+    return getNotificationsPageForUser(session.user.id, { limit, offset });
+  }
+);
+
+export const getNotificationsForCurrentUser = cache(
+  async (): Promise<NotificationDTO[]> => {
+    const page = await getNotificationsPageForCurrentUser(NOTIFICATIONS_PAGE_SIZE, 0);
+    return page.items;
   }
 );
 

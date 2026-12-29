@@ -6,9 +6,10 @@ import { and, eq, inArray, isNull, lt, sql } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
 import { getVerifiedSessionForAction } from "@/lib/dal/auth";
 import { getTodayDateIST } from "@/lib/bills/dates";
+import { checkRoomMemberExitBlockers } from "@/lib/dal/account-deletion";
 import { requireRoomMember } from "@/lib/dal/rooms";
 import { isAuthConfigured } from "@/lib/env";
-import { rupeesToPaise } from "@/lib/money";
+import { formatINR, rupeesToPaise } from "@/lib/money";
 import {
   stripUserFromBillSplitConfig,
   stripUserFromRotationOrder,
@@ -360,7 +361,7 @@ export async function updateRoomAction(input: UpdateRoomInput): Promise<RoomActi
       });
     });
 
-    revalidateRoomViews(data.roomId, false);
+    revalidateRoomViews(data.roomId, true);
     return { ok: true, message: "Room details and house rules saved." };
   } catch {
     return { ok: false, message: "Could not save room details. Please try again." };
@@ -1031,6 +1032,27 @@ export async function removeMemberAction(
         return { error: "Admins cannot remove other Admins." };
       }
 
+      // Serialize against concurrent settlements/exits in this room before checking exit blockers
+      await tx.execute(
+        sql`SELECT pg_advisory_xact_lock(hashtextextended(${`settlement:${parsed.data.roomId}`}, 0))`
+      );
+
+      const blockers = await checkRoomMemberExitBlockers(
+        parsed.data.roomId,
+        parsed.data.targetUserId,
+        tx
+      );
+      if (blockers.hasPendingSettlement) {
+        return {
+          error: `Cannot remove ${target.name} yet: they have a pending settlement awaiting confirmation in this room. Confirm or cancel it first.`,
+        };
+      }
+      if (blockers.netBalancePaise !== 0) {
+        return {
+          error: `Cannot remove ${target.name} yet: they still have an unsettled balance of ${formatINR(Math.abs(blockers.netBalancePaise))} in this room. Settle all balances first.`,
+        };
+      }
+
       await tx.delete(schema.roomMembers).where(eq(schema.roomMembers.id, target.id));
 
       // Remove departed member from FUTURE chore rotations, pending assignments, and bill splits
@@ -1125,7 +1147,29 @@ export async function leaveRoomAction(roomId: string): Promise<RoomActionResult>
     const db = getDb();
     const now = new Date();
 
-    await db.transaction(async (tx) => {
+    const leaveOutcome = await db.transaction(async (tx) => {
+      // Serialize against concurrent settlements/exits in this room before checking exit blockers
+      await tx.execute(
+        sql`SELECT pg_advisory_xact_lock(hashtextextended(${`settlement:${parsed.data.roomId}`}, 0))`
+      );
+
+      const blockers = await checkRoomMemberExitBlockers(
+        parsed.data.roomId,
+        session.user.id,
+        tx
+      );
+      if (blockers.hasPendingSettlement) {
+        return {
+          error:
+            "Cannot leave this room yet: you have a pending settlement awaiting confirmation. Confirm or cancel it first.",
+        };
+      }
+      if (blockers.netBalancePaise !== 0) {
+        return {
+          error: `Cannot leave this room yet: you still have an unsettled balance of ${formatINR(Math.abs(blockers.netBalancePaise))}. Settle your balance first.`,
+        };
+      }
+
       await tx
         .delete(schema.roomMembers)
         .where(
@@ -1164,7 +1208,13 @@ export async function leaveRoomAction(roomId: string): Promise<RoomActionResult>
         summary: `${session.user.name} left ${auth.roomName}.`,
         createdAt: now,
       });
+
+      return { ok: true as const };
     });
+
+    if ("error" in leaveOutcome && leaveOutcome.error) {
+      return { ok: false, message: leaveOutcome.error };
+    }
 
     revalidateRoomViews(parsed.data.roomId);
     return { ok: true, message: `You left ${auth.roomName}.` };

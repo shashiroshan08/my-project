@@ -29,7 +29,7 @@ export const getCurrentSession = cache(async (): Promise<AuthSession | null> => 
 export async function requireSession(): Promise<AuthSession> {
   const session = await getCurrentSession();
   if (!session) {
-    redirect("/login");
+    redirect("/login?session=expired");
   }
   return session;
 }

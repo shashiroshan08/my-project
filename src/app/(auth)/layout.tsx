@@ -19,13 +19,13 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
           </h1>
           <p className="mt-4 text-sm leading-relaxed text-sky-soft-100/75">
             From ₹52,000 flat rent to ₹95 water cans — keep every rupee, recurring bill, and
-            weekly chore crystal clear across your flatmates.
+            weekly household task crystal clear across your flatmates.
           </p>
         </div>
 
         <div className="flex items-center gap-2.5 text-xs text-sky-soft-200/80">
           <ShieldCheck className="h-4 w-4 text-sky-soft-300" />
-          Protected room isolation &amp; encrypted sessions coming in Phase 1
+          Protected room isolation &amp; encrypted sessions
         </div>
       </div>
 

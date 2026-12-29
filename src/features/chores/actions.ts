@@ -7,6 +7,7 @@ import { getDb, schema } from "@/lib/db";
 import { getVerifiedSessionForAction } from "@/lib/dal/auth";
 import { requireRoomMember } from "@/lib/dal/rooms";
 import { invalidateRoomReminderCache } from "@/lib/reminders/engine";
+import { filterUsersByNotificationPref } from "@/lib/notifications/prefs";
 import { isAuthConfigured } from "@/lib/env";
 import { dateToYmdIST, dueDateStringToUtc } from "@/lib/bills/dates";
 import {
@@ -66,11 +67,11 @@ function revalidateChoreViews(
 ) {
   invalidateRoomReminderCache(roomId);
   revalidatePath("/chores");
+  revalidatePath("/analytics");
   if (expenseId) {
     revalidatePath("/expenses");
     revalidatePath("/expenses/balances");
     revalidatePath(`/expenses/${expenseId}`);
-    revalidatePath("/analytics");
   }
   revalidatePath(`/rooms/${roomId}`);
   revalidatePath("/dashboard");
@@ -264,7 +265,7 @@ export async function updateChoreAction(
   const data = parsed.data;
   const auth = await requireRoomMember(session.user.id, data.roomId, ["OWNER", "ADMIN"]);
   if (!auth) {
-    return { ok: false, message: "Only room Owners or Admins can edit chores." };
+    return { ok: false, message: "Only room Owners or Admins can edit household tasks." };
   }
 
   const uniqueOrder = Array.from(new Set(data.rotationOrder));
@@ -307,7 +308,7 @@ export async function updateChoreAction(
         )
         .returning({ id: schema.chores.id });
 
-      if (updated.length === 0) return { error: "Chore not found." };
+      if (updated.length === 0) return { error: "Household task not found." };
 
       await tx.insert(schema.activityLogs).values({
         id: randomUUID(),
@@ -330,7 +331,7 @@ export async function updateChoreAction(
     revalidateChoreViews(data.roomId);
     return { ok: true, message: `Updated "${data.title}".` };
   } catch {
-    return { ok: false, message: "Could not update chore. Please try again." };
+    return { ok: false, message: "Could not update household task. Please try again." };
   }
 }
 
@@ -364,7 +365,7 @@ export async function completeChoreOccurrenceAction(
   if (!parsed.success) {
     return {
       ok: false,
-      message: parsed.error.issues[0]?.message ?? "Invalid chore action.",
+      message: parsed.error.issues[0]?.message ?? "Invalid household task action.",
       fieldErrors: collectErrors(parsed.error.issues),
     };
   }
@@ -669,21 +670,31 @@ export async function completeChoreOccurrenceAction(
           createdAt: now,
         });
 
-        const notifyTargets = splits.filter(
+        const candidateTargets = splits.filter(
           (split) => split.userId !== session.user.id && split.sharePaise > 0
         );
-        if (notifyTargets.length > 0) {
-          await tx.insert(schema.notifications).values(
-            notifyTargets.map((t) => ({
-              id: randomUUID(),
-              userId: t.userId,
-              type: "EXPENSE" as const,
-              title: `New expense: ${expenseTitle}`,
-              body: `${session.user.name} logged ${formatINR(expenseAmountPaise!)} from task "${chore.title}" in ${auth.roomName}. Your share: ${formatINR(t.sharePaise)}.`,
-              dedupeKey: buildExpenseDedupeKey("created", createdExpenseId!, t.userId),
-              createdAt: now,
-            }))
+        if (candidateTargets.length > 0) {
+          const allowedIds = new Set(
+            await filterUsersByNotificationPref(
+              tx,
+              candidateTargets.map((t) => t.userId),
+              "expenseAlerts"
+            )
           );
+          const notifyTargets = candidateTargets.filter((t) => allowedIds.has(t.userId));
+          if (notifyTargets.length > 0) {
+            await tx.insert(schema.notifications).values(
+              notifyTargets.map((t) => ({
+                id: randomUUID(),
+                userId: t.userId,
+                type: "EXPENSE" as const,
+                title: `New expense: ${expenseTitle}`,
+                body: `${session.user.name} logged ${formatINR(expenseAmountPaise!)} from task "${chore.title}" in ${auth.roomName}. Your share: ${formatINR(t.sharePaise)}.`,
+                dedupeKey: buildExpenseDedupeKey("created", createdExpenseId!, t.userId),
+                createdAt: now,
+              }))
+            );
+          }
         }
       }
 
@@ -867,6 +878,7 @@ export async function reopenChoreOccurrenceAction(
           note: schema.choreOccurrences.note,
           area: schema.chores.area,
           title: schema.chores.title,
+          isActive: schema.chores.isActive,
         })
         .from(schema.choreOccurrences)
         .innerJoin(schema.chores, eq(schema.chores.id, schema.choreOccurrences.choreId))
@@ -880,6 +892,12 @@ export async function reopenChoreOccurrenceAction(
 
       const target = rows[0];
       if (!target) return { error: "Task not found." };
+      if (!target.isActive) {
+        return {
+          error:
+            "Cannot reopen a task from an archived household task schedule. Create a new task instead.",
+        };
+      }
       if (target.status !== "COMPLETED") {
         return { error: "Only completed tasks can be reopened." };
       }
@@ -1141,7 +1159,7 @@ export async function archiveChoreAction(
     "ADMIN",
   ]);
   if (!auth) {
-    return { ok: false, message: "Only room Owners or Admins can archive chores." };
+    return { ok: false, message: "Only room Owners or Admins can archive household tasks." };
   }
 
   try {
@@ -1160,7 +1178,7 @@ export async function archiveChoreAction(
       .returning({ title: schema.chores.title });
 
     if (updated.length === 0) {
-      return { ok: false, message: "Chore not found or already archived." };
+      return { ok: false, message: "Household task not found or already archived." };
     }
 
     await db.insert(schema.activityLogs).values({
@@ -1177,6 +1195,6 @@ export async function archiveChoreAction(
     revalidateChoreViews(parsed.data.roomId);
     return { ok: true, message: `"${updated[0].title}" archived (history preserved).` };
   } catch {
-    return { ok: false, message: "Could not archive chore. Please try again." };
+    return { ok: false, message: "Could not archive household task. Please try again." };
   }
 }

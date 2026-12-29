@@ -22,6 +22,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import {
+  loadMoreNotificationsAction,
   markAllNotificationsReadAction,
   toggleNotificationReadAction,
 } from "@/features/notifications/actions";
@@ -52,15 +53,24 @@ function formatTimestamp(iso: string): string {
 
 interface NotificationsViewProps {
   initialNotifications: NotificationDTO[];
+  initialTotalCount?: number;
+  initialHasMore?: boolean;
   authConfigured: boolean;
 }
 
 export function NotificationsView({
   initialNotifications,
+  initialTotalCount,
+  initialHasMore = false,
   authConfigured,
 }: NotificationsViewProps) {
   const router = useRouter();
   const [items, setItems] = useState<NotificationDTO[]>(initialNotifications);
+  const [totalCount, setTotalCount] = useState<number>(
+    initialTotalCount ?? initialNotifications.length
+  );
+  const [hasMore, setHasMore] = useState<boolean>(initialHasMore);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [filter, setFilter] = useState<"ALL" | "UNREAD" | NotificationType>("ALL");
   const [pendingId, setPendingId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{
@@ -68,6 +78,39 @@ export function NotificationsView({
     text: string;
   } | null>(null);
   const [isBulkPending, startBulkTransition] = useTransition();
+
+  const handleLoadMore = async () => {
+    if (!authConfigured || loadingMore || !hasMore) return;
+    setLoadingMore(true);
+    setFeedback(null);
+    try {
+      const res = await loadMoreNotificationsAction({ offset: items.length });
+      if (!res.ok) {
+        setFeedback({
+          tone: "error",
+          text: res.message ?? "Could not load older notifications.",
+        });
+        return;
+      }
+      setItems((prev) => {
+        const seen = new Set(prev.map((n) => n.id));
+        const merged = [...prev];
+        for (const row of res.items) {
+          if (!seen.has(row.id)) merged.push(row);
+        }
+        return merged;
+      });
+      setTotalCount(res.totalCount);
+      setHasMore(res.hasMore);
+    } catch {
+      setFeedback({
+        tone: "error",
+        text: "Could not reach the server. Please try again.",
+      });
+    } finally {
+      setLoadingMore(false);
+    }
+  };
 
   const unreadCount = items.filter((n) => n.readAt === null).length;
   const visible =
@@ -235,13 +278,14 @@ export function NotificationsView({
         <div className="flex flex-wrap gap-1.5 rounded-xl border border-border bg-white p-1">
           {(
             [
-              { id: "ALL", label: `All (${items.length})` },
+              { id: "ALL", label: `All (${totalCount})` },
               { id: "UNREAD", label: `Unread (${unreadCount})` },
               { id: "BILL", label: "Bills" },
               { id: "CHORE", label: "Tasks" },
               { id: "EXPENSE", label: "Expenses" },
               { id: "SETTLEMENT", label: "Settlements" },
               { id: "ROOM", label: "Rooms" },
+              { id: "SYSTEM", label: "System" },
             ] as const
           ).map((tab) => (
             <button
@@ -258,7 +302,7 @@ export function NotificationsView({
           ))}
         </div>
         <p className="text-xs text-ink-400">
-          Click any notification to toggle read or unread status.
+          Click a linked notification to open it, or use Mark read/unread.
         </p>
       </div>
 
@@ -376,6 +420,25 @@ export function NotificationsView({
               );
             })}
           </div>
+          {hasMore && (
+            <div className="border-t border-border bg-surface-muted/40 p-3 text-center">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => void handleLoadMore()}
+                disabled={loadingMore || isBulkPending}
+              >
+                {loadingMore ? (
+                  <>
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    Loading older...
+                  </>
+                ) : (
+                  `Load older notifications (${items.length} of ${totalCount})`
+                )}
+              </Button>
+            </div>
+          )}
         </Card>
       )}
     </div>

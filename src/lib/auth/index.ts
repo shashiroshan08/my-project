@@ -57,7 +57,7 @@ export async function seedOnboardingNotifications(userId: string): Promise<void>
       userId,
       type: "ROOM" as const,
       title: "Create or join your shared flat",
-      body: "Head to Rooms & Members to set up a flat, invite roommates, and start tracking shared expenses, bills, and chores.",
+      body: "Head to Rooms & Members to set up a flat, invite roommates, and start tracking shared expenses, bills, and household tasks.",
       dedupeKey: "onboarding-notifications-live",
       createdAt: new Date(now.getTime() - 1000 * 120),
     },

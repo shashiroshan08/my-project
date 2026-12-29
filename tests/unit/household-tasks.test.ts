@@ -268,6 +268,7 @@ describe("household task server actions (lifecycle, RBAC, concurrency)", () => {
 
   function makeTaskDb(opts?: {
     isRecurring?: boolean;
+    isActive?: boolean;
     status?: "PENDING" | "COMPLETED";
     assigneeIds?: string[];
     members?: { userId: string; name: string }[];
@@ -309,7 +310,7 @@ describe("household task server actions (lifecycle, RBAC, concurrency)", () => {
         rotationMode: "ROUND_ROBIN" as const,
         rotationOrderJson: ["u1", "u2"],
         nextRotationIndex: 1,
-        isActive: true,
+        isActive: opts?.isActive ?? true,
       },
       spawned: [] as Record<string, unknown>[],
       notifications: [] as Record<string, unknown>[],
@@ -330,6 +331,7 @@ describe("household task server actions (lifecycle, RBAC, concurrency)", () => {
                             ...state.occurrence,
                             area: state.chore.area,
                             title: state.chore.title,
+                            isActive: state.chore.isActive,
                           },
                         ]
                       : table === schema.chores
@@ -453,5 +455,22 @@ describe("household task server actions (lifecycle, RBAC, concurrency)", () => {
     expect(metaAfter.priority).toBe("HIGH");
     expect(metaAfter.dueTime).toBe("19:00");
     expect(metaAfter.assigneeIds).toEqual(["u2", "u3"]);
+  });
+
+  it("blocks reopening a completed occurrence whose parent schedule is archived", async () => {
+    const archivedState = makeTaskDb({
+      status: "COMPLETED",
+      isActive: false,
+      assigneeIds: ["u1"],
+    });
+    mockRequireRoomMember.mockResolvedValue({
+      roomId: "room-1",
+      roomName: "Indiranagar 3BHK",
+      role: "OWNER",
+    });
+    const res = await reopenChoreOccurrenceAction("room-1", "occ-1");
+    expect(res.ok).toBe(false);
+    expect(res.message).toMatch(/archived household task schedule/i);
+    expect(archivedState.occurrence.status).toBe("COMPLETED");
   });
 });
