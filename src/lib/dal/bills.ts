@@ -16,6 +16,7 @@ import {
   getTodayDateIST,
   isMonthEligibleForAutoGeneration,
   isValidBillingMonth,
+  shiftBillingMonth,
   type DerivedBillStatus,
 } from "@/lib/bills/dates";
 import { computeEqualSplits, computeExactSplits, computePercentageSplits } from "@/lib/expenses/calc";
@@ -268,6 +269,7 @@ declare global {
 }
 
 const BILL_CYCLE_COOLDOWN_MS = 10 * 60 * 1000; // 10 minutes per room+month
+const MOBILE_BILL_LOOKAHEAD_MONTHS = 12; // Bounded, explicitly selected month only
 
 function getBillCycleCooldownMap(): Map<string, number> {
   if (!globalThis.__roomieflowBillCycleCooldown) {
@@ -298,16 +300,17 @@ export function invalidateBillCycleCache(roomId: string): void {
 /**
  * Idempotently creates monthly `bill_cycles` rows ONLY for eligible months:
  *   billingMonth >= max(room.billingStartDate, template.effectiveStartDate)
- *   AND billingMonth <= currentMonth + 1
+ *   AND billingMonth <= currentMonth + the bounded lookahead (default 1)
  * Always snapshots template metadata onto newly created cycles.
  * Uses a safe per-(roomId, billingMonth) cooldown + in-flight deduplication to avoid repeated GET writes.
  */
 export async function ensureMonthBillCycles(
   roomId: string,
   billingMonth: string,
-  options?: { force?: boolean }
+  options?: { force?: boolean; maxFutureMonths?: number }
 ): Promise<number> {
-  if (!isValidBillingMonth(billingMonth)) return 0;
+  const maxFutureMonths = options?.maxFutureMonths ?? 1;
+  if (!isMonthEligibleForAutoGeneration({ billingMonth, maxFutureMonths })) return 0;
 
   const cacheKey = `${roomId}:${billingMonth}`;
   const force = options?.force ?? false;
@@ -325,7 +328,7 @@ export async function ensureMonthBillCycles(
     }
   }
 
-  const run = runEnsureMonthBillCycles(roomId, billingMonth).finally(() => {
+  const run = runEnsureMonthBillCycles(roomId, billingMonth, maxFutureMonths).finally(() => {
     inFlightMap.delete(cacheKey);
   });
 
@@ -337,9 +340,9 @@ export async function ensureMonthBillCycles(
 
 async function runEnsureMonthBillCycles(
   roomId: string,
-  billingMonth: string
+  billingMonth: string,
+  maxFutureMonths: number
 ): Promise<number> {
-
   const db = getDb();
   const [roomRows, templates] = await Promise.all([
     db
@@ -387,7 +390,7 @@ async function runEnsureMonthBillCycles(
       currentMonth,
       roomStartDate,
       templateStartDate: tplStartDate,
-      maxFutureMonths: 1,
+      maxFutureMonths,
     });
   });
 
@@ -427,13 +430,18 @@ async function runEnsureMonthBillCycles(
 
 /**
  * Fetches monthly rent & utility cycles for a room.
- * - NEVER auto-generates cycles for arbitrary past or future months on GET.
- * - Only ensures the CURRENT month's eligible cycles when viewing the current month.
+ * - Never auto-generates past months on GET.
+ * - Web/dashboard reads keep the current-month policy; mobile reads may also
+ *   ensure an explicitly selected future month within the next 12 months.
  * - Preserves historical PAID cycles even if their template was archived.
  * - Uses snapshot fields for cycle metadata and frozen `expense_splits` for paid cycles.
  */
 export const getRoomBillsDTO = cache(
-  async (roomId: string, requestedMonth?: string): Promise<RoomBillsDTO | null> => {
+  async (
+    roomId: string,
+    requestedMonth?: string,
+    includeMobileFutureMonths = false
+  ): Promise<RoomBillsDTO | null> => {
     if (!isAuthConfigured()) return null;
     const session = await getCurrentSession();
     if (!session) return null;
@@ -448,10 +456,19 @@ export const getRoomBillsDTO = cache(
         ? requestedMonth
         : currentMonth;
 
-    // Only auto-ensure the CURRENT month on view (zero retroactive or far-future writes on GET).
+    // Only generate the selected month, not the entire future range. Leave
+    // historical months, cron and web views on their existing policy.
     if (billingMonth === currentMonth) {
       await ensureMonthBillCycles(roomId, currentMonth);
       await syncRoomReminders(roomId).catch(() => {});
+    } else if (
+      includeMobileFutureMonths &&
+      billingMonth > currentMonth &&
+      billingMonth <= shiftBillingMonth(currentMonth, MOBILE_BILL_LOOKAHEAD_MONTHS)
+    ) {
+      await ensureMonthBillCycles(roomId, billingMonth, {
+        maxFutureMonths: MOBILE_BILL_LOOKAHEAD_MONTHS,
+      });
     }
 
     const db = getDb();

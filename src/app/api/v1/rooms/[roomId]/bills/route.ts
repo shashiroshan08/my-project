@@ -40,7 +40,7 @@ export async function GET(
     return jsonError("Invalid month format. Expected YYYY-MM.", 400);
   }
 
-  const bills = await getRoomBillsDTO(member.membership.roomId, month);
+  const bills = await getRoomBillsDTO(member.membership.roomId, month, true);
   if (!bills) {
     return jsonError("Bills not found.", 404);
   }
