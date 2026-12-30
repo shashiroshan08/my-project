@@ -1,5 +1,5 @@
 "use client";
-import {useCallback,useEffect,useRef,useState} from "react";
+import {useCallback,useRef,useState} from "react";
 import {Button} from "@/components/ui/button";
 import {Card,CardContent,CardDescription,CardHeader,CardTitle} from "@/components/ui/card";
 import {Input,Select} from "@/components/ui/input";
@@ -27,7 +27,7 @@ export function HouseholdTools({room}:{room:RoomDetailDTO}){
   const [title,setTitle]=useState("");
   const [quantity,setQuantity]=useState("");
   const [grocery,setGrocery]=useState<{id:string;title:string}|null>(null);
-  const [date,setDate]=useState(new Date(Date.now()+330*60000).toISOString().slice(0,10));
+  const [date,setDate]=useState(()=>new Date(Date.now()+330*60000).toISOString().slice(0,10));
   const [previous,setPrevious]=useState("");
   const [current,setCurrent]=useState("");
   const [rate,setRate]=useState("");
@@ -44,7 +44,6 @@ export function HouseholdTools({room}:{room:RoomDetailDTO}){
     }catch(e){setError(e instanceof Error?e.message:"Could not load household tools.");}
     finally{setLoading(false)}
   },[endpoint]);
-  useEffect(()=>{if(section)void refresh()},[section,refresh]);
   const send=async(draft:Draft,onSuccess?:()=>void)=>{
     if(lock.current||!actor)return;
     lock.current=true;setBusy(true);setError("");setMessage("");
@@ -65,7 +64,7 @@ export function HouseholdTools({room}:{room:RoomDetailDTO}){
   return <Card>
     <CardHeader><div><CardTitle>Shared household tools</CardTitle><CardDescription>Deposit records, groceries and meter history in this room.</CardDescription></div></CardHeader>
     <CardContent className="space-y-4">
-      <div className="flex flex-wrap gap-2">{(["deposit","grocery","meter"] as const).map(k=><Button key={k} variant={section===k?"primary":"outline"} disabled={busy} onClick={()=>{setError("");setMessage("");setSection(section===k?null:k)}}>{{deposit:"Security deposit",grocery:"Grocery checklist",meter:"Meter history"}[k]}</Button>)}</div>
+      <div className="flex flex-wrap gap-2">{(["deposit","grocery","meter"] as const).map(k=><Button key={k} variant={section===k?"primary":"outline"} disabled={busy} onClick={()=>{setError("");setMessage("");setSection(section===k?null:k);if(section!==k)void refresh()}}>{{deposit:"Security deposit",grocery:"Grocery checklist",meter:"Meter history"}[k]}</Button>)}</div>
       {section&&loading&&!data&&<p role="status" className="text-sm text-ink-600">Loading…</p>}
       {section&&error&&<p role="alert" className="text-sm text-danger-600">{error} <Button variant="ghost" size="sm" onClick={()=>void refresh()}>Refresh</Button></p>}
       {section&&message&&<p role="status" className="text-sm text-success-600">{message}</p>}
@@ -90,7 +89,7 @@ export function HouseholdTools({room}:{room:RoomDetailDTO}){
         </div>)}
       </div>}
       {section==="meter"&&data&&<div className="space-y-3">
-        <p className="text-sm text-ink-600">Save readings for next month's calculation. This is not a bill payment.</p>
+        <p className="text-sm text-ink-600">Save readings for next month&apos;s calculation. This is not a bill payment.</p>
         {data.meter[0]&&<Button variant="outline" size="sm" onClick={()=>{setPrevious(String(data.meter[0].currentMilli/1000));setRate(String(data.meter[0].tariffPaise/100));}}>Use last reading</Button>}
         <div className="grid gap-3 sm:grid-cols-2">
           <label><Caption>Reading date</Caption><PickerInput type="date" value={date} onChange={e=>setDate(e.target.value)}/></label>
