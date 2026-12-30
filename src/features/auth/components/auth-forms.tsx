@@ -346,6 +346,7 @@ export function SignupForm({
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [verificationPending, setVerificationPending] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
@@ -385,7 +386,8 @@ export function SignupForm({
 
       // Better Auth deliberately returns no session token until email ownership is verified.
       if (!data?.token) {
-        router.push("/verify-email");
+        setPassword("");
+        setVerificationPending(true);
         return;
       }
       router.push(target);
@@ -430,7 +432,7 @@ export function SignupForm({
           </div>
         )}
 
-        {googleEnabled && (
+        {googleEnabled && !verificationPending && (
           <GoogleSignInSection
             callbackURL={target}
             disabled={!authConfigured || submitting}
@@ -438,7 +440,30 @@ export function SignupForm({
           />
         )}
 
-        <form onSubmit={handleSubmit} className="mt-6 space-y-4" noValidate>
+        {verificationPending && (
+          <div className="mt-6 space-y-4">
+            <div role="status" className="space-y-2 rounded-xl border border-sky-soft-100 bg-sky-soft-50 p-4 text-sm text-navy-900">
+              <h3 className="font-semibold">Check your email</h3>
+              <p>If your email needs verification, open the link sent to your inbox (or spam folder).</p>
+              <p>Already have an account with this email? Sign in instead of creating another account.</p>
+            </div>
+            <Link href={nextPath ? `/login?next=${encodeURIComponent(target)}` : "/login"}
+              className={buttonVariants({ variant: "primary", className: "h-11 w-full" })}>
+              Sign in
+            </Link>
+            <Link href="/forgot-password" className={buttonVariants({ variant: "outline", className: "h-11 w-full" })}>
+              Forgot password
+            </Link>
+            <Link href="/verify-email" className="block text-center text-sm font-semibold text-royal-700 hover:underline">
+              Resend verification link
+            </Link>
+            <Button type="button" variant="ghost" className="w-full" onClick={() => { setVerificationPending(false); setEmail(""); }}>
+              Use a different email
+            </Button>
+          </div>
+        )}
+
+        <form hidden={verificationPending} onSubmit={handleSubmit} className="mt-6 space-y-4" noValidate>
           <div>
             <Label htmlFor="signup-name">Full name</Label>
             <Input
@@ -528,7 +553,7 @@ export function SignupForm({
           )}
         </form>
 
-        <p className="mt-6 text-center text-xs text-ink-500">
+        {!verificationPending && <p className="mt-6 text-center text-xs text-ink-500">
           Already have an account?{" "}
           <Link
             href={nextPath ? `/login?next=${encodeURIComponent(target)}` : "/login"}
@@ -536,7 +561,7 @@ export function SignupForm({
           >
             Sign in
           </Link>
-        </p>
+        </p>}
       </CardContent>
     </Card>
   );

@@ -429,6 +429,14 @@ export function VerifyEmailStatus({
           {verified ? "Continue to Dashboard" : "Go to Sign In"}
           <ArrowRight className="h-4 w-4" />
         </Link>
+        {!verified && (
+          <p className="text-sm text-ink-500">
+            Already have an account?{" "}
+            <Link href="/login" className="font-semibold text-royal-700 hover:underline">Sign in</Link>
+            {" or "}
+            <Link href="/forgot-password" className="font-semibold text-royal-700 hover:underline">reset your password</Link>.
+          </p>
+        )}
       </CardContent>
     </Card>
   );

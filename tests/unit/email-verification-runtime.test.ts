@@ -43,5 +43,19 @@ describe("Better Auth email ownership gate", () => {
     const data = await after.json();
     expect(data.token).toBeTruthy();
     expect(data.user.emailVerified).toBe(true);
+    const duplicate = await post("sign-up/email", {
+      name: "Duplicate QA", email: email.toUpperCase(), password: "different-password-123", callbackURL: "/",
+    });
+    expect(duplicate.status).toBe(200);
+    expect((await duplicate.json()).token).toBeNull();
+    expect(duplicate.headers.get("set-cookie")).toBeNull();
+    expect(links).toHaveLength(2);
+    const wrongPassword = await post("sign-in/email", { email, password: "different-password-123" });
+    expect(wrongPassword.status).toBe(401);
+    const original = await post("sign-in/email", { email, password });
+    expect(original.status).toBe(200);
+    const originalData = await original.json();
+    expect(originalData.user.id).toBe(data.user.id);
+    expect(originalData.user.name).toBe("Verification QA");
   });
 });

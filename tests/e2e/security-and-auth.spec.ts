@@ -56,6 +56,28 @@ test.describe("Phase 6 security headers, CSP & auth lifecycle", () => {
     await expect(page.getByRole("status")).toContainText("If an account matches");
   });
 
+  test("signup shows privacy-safe recovery guidance on the same page", async ({ page }) => {
+    // Both new and existing email signups return the same no-session shape.
+    await page.route("**/api/auth/sign-up/email", async (route) => {
+      await route.fulfill({ status: 200, json: { token: null, user: { emailVerified: false } } });
+    });
+    await page.goto("/signup");
+    await page.locator("#signup-name").fill("Signup QA");
+    await page.locator("#signup-email").fill("signup@example.invalid");
+    await page.locator("#signup-password").fill("New-password-123");
+    await page.getByRole("button", { name: "Create Account", exact: true }).click();
+    await expect(page).toHaveURL(/\/signup$/);
+    await expect(page.getByRole("status")).toContainText("Already have an account with this email?");
+    await expect(page.getByRole("link", { name: "Sign in", exact: true })).toHaveAttribute("href", "/login");
+    await expect(page.getByRole("link", { name: "Forgot password", exact: true })).toHaveAttribute("href", "/forgot-password");
+    await expect(page.getByRole("link", { name: "Resend verification link" })).toHaveAttribute("href", "/verify-email");
+    await expect(page.locator("#signup-password")).toBeHidden();
+    await page.getByRole("button", { name: "Use a different email" }).click();
+    await expect(page.locator("#signup-email")).toBeVisible();
+    await expect(page.locator("#signup-email")).toHaveValue("");
+    await expect(page.locator("#signup-password")).toHaveValue("");
+  });
+
   test("full signup -> dashboard -> unverified banner -> settings -> delete temp account", async ({
     page,
   }) => {
