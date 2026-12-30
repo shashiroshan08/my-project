@@ -23,6 +23,7 @@ import {
   User,
   Wallet,
 } from "lucide-react";
+import { useThemePreference, type ThemeChoice } from "@/components/layout/app-theme";
 import { PageHeader } from "@/components/layout/page-header";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Avatar } from "@/components/ui/avatar";
@@ -1294,51 +1295,7 @@ function SettingsWorkspace({
           )}
 
           {/* 4. APPEARANCE */}
-          {activeSection === "appearance" && (
-            <div className="space-y-6" role="tabpanel">
-              <Card>
-                <CardHeader>
-                  <div>
-                    <CardTitle>Appearance</CardTitle>
-                    <CardDescription>
-                      Current display theme for RoomieFlow
-                    </CardDescription>
-                  </div>
-                  <Badge variant="default">Light Mode</Badge>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  <div className="rounded-2xl border border-royal-600 bg-sky-soft-50/50 p-4">
-                    <div className="flex flex-wrap items-center justify-between gap-3">
-                      <div className="flex items-center gap-3">
-                        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-navy-900 text-sky-soft-300">
-                          <Palette className="h-5 w-5" />
-                        </div>
-                        <div>
-                          <p className="text-sm font-bold text-navy-900">
-                            RoomieFlow Light (Active)
-                          </p>
-                          <p className="text-xs text-ink-500">
-                            Dark navy sidebar, royal blue actions, white surfaces, soft sky highlights
-                          </p>
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-1.5" aria-hidden="true">
-                        <span className="h-6 w-6 rounded-lg bg-navy-900 ring-1 ring-border" />
-                        <span className="h-6 w-6 rounded-lg bg-royal-700 ring-1 ring-border" />
-                        <span className="h-6 w-6 rounded-lg bg-sky-soft-100 ring-1 ring-border" />
-                        <span className="h-6 w-6 rounded-lg bg-white ring-1 ring-border" />
-                      </div>
-                    </div>
-                  </div>
-                  <p className="text-xs leading-relaxed text-ink-500">
-                    Dark and System theme modes are not yet available in this version of
-                    RoomieFlow. No inactive toggle is shown until full dark-mode tokens are
-                    supported across every screen.
-                  </p>
-                </CardContent>
-              </Card>
-            </div>
-          )}
+          {activeSection === "appearance" && <AppearanceSettings />}
 
           {/* 5. ROOM PREFERENCES */}
           {activeSection === "room" && (
@@ -1785,6 +1742,33 @@ function SettingsWorkspace({
           </Card>
         </div>
       )}
+    </div>
+  );
+}
+
+
+function AppearanceSettings() {
+  const { choice, setChoice } = useThemePreference();
+  const options: { id: ThemeChoice; label: string; detail: string }[] = [
+    { id: "light", label: "Light", detail: "Bright surfaces and royal blue accents" },
+    { id: "dark", label: "Dark", detail: "Calm navy surfaces for low light" },
+    { id: "system", label: "System", detail: "Follow your device appearance" },
+  ];
+  return (
+    <div className="space-y-6" role="tabpanel">
+      <Card>
+        <CardHeader><div><CardTitle>Appearance</CardTitle><CardDescription>Choose the website theme. Remembered on this browser.</CardDescription></div><Badge>{choice === "system" ? "System" : choice === "dark" ? "Dark Mode" : "Light Mode"}</Badge></CardHeader>
+        <CardContent className="grid gap-3 sm:grid-cols-3">
+          {options.map(option => (
+            <button key={option.id} type="button" aria-pressed={choice === option.id} onClick={() => setChoice(option.id)}
+              className={cn("space-y-2 rounded-2xl border p-4 text-left transition-colors cursor-pointer", choice === option.id ? "border-royal-500 bg-sky-soft-50 ring-2 ring-royal-500/20" : "border-border bg-surface-muted hover:border-royal-500")}>
+              <div className="flex items-center justify-between gap-2"><Palette className="h-5 w-5 text-royal-700" />{choice === option.id && <Check className="h-4 w-4 text-success-600" />}</div>
+              <p className="font-bold text-sm text-navy-900">{option.label}{choice === option.id ? " (Active)" : ""}</p>
+              <p className="text-xs text-ink-500">{option.detail}</p>
+            </button>
+          ))}
+        </CardContent>
+      </Card>
     </div>
   );
 }

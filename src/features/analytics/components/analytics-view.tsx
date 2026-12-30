@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { SpendTrend } from "./spend-trend";
 import Link from "next/link";
 import {
   Bar,
@@ -14,7 +15,6 @@ import {
 } from "recharts";
 import {
   AlertCircle,
-  BarChart3,
   Download,
   Home,
   Loader2,
@@ -87,13 +87,6 @@ export function AnalyticsView({ analytics, authConfigured }: AnalyticsViewProps)
     );
   }
 
-  const chartData = analytics.series.map((p) => ({
-    label: p.label,
-    Rent: Math.round(p.rentPaise / 100),
-    Utilities: Math.round(p.utilitiesPaise / 100),
-    Other: Math.round(p.otherPaise / 100),
-  }));
-
   const firstNameCounts = new Map<string, number>();
   for (const m of analytics.members) {
     firstNameCounts.set(m.firstName, (firstNameCounts.get(m.firstName) ?? 0) + 1);
@@ -103,8 +96,8 @@ export function AnalyticsView({ analytics, authConfigured }: AnalyticsViewProps)
 
   const memberChartData = analytics.members.map((m) => ({
     name: displayMemberLabel(m),
-    Paid: Math.round(m.paidPaise / 100),
-    Share: Math.round(m.owedSharePaise / 100),
+    Paid: m.paidPaise / 100,
+    Share: m.owedSharePaise / 100,
   }));
 
   const handleExportCsv = async () => {
@@ -275,19 +268,19 @@ export function AnalyticsView({ analytics, authConfigured }: AnalyticsViewProps)
         </Card>
       </div>
 
-      {analytics.expenseCount === 0 ? (
-        <EmptyState
-          icon={BarChart3}
-          title="No expenses in this period yet"
-          description="Log shared expenses or pay a recurring bill to unlock interactive spending charts and trends."
-          action={
-            <Link href="/expenses" className={buttonVariants({ variant: "primary", size: "sm" })}>
-              Go to Expenses
-            </Link>
-          }
-        />
-      ) : (
-        <>
+      <Card className="border-sky-soft-200 bg-sky-soft-50/50">
+        <CardContent className="space-y-2 p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div><p className="text-sm font-bold text-navy-900">Budget vs Actual</p><p className="text-xs text-ink-500">Current month · {analytics.currentMonth}</p></div>
+            <p className="font-bold tabular-nums text-navy-900">{formatINR(analytics.currentMonthTotalPaise)} / {analytics.monthlyBudgetPaise > 0 ? formatINR(analytics.monthlyBudgetPaise) : "No budget"}</p>
+          </div>
+          {analytics.monthlyBudgetPaise > 0 ? <>
+            <ProgressBar value={Math.min(analytics.currentMonthTotalPaise, analytics.monthlyBudgetPaise)} max={analytics.monthlyBudgetPaise} />
+            <p className={cn("text-xs font-semibold", analytics.currentMonthTotalPaise > analytics.monthlyBudgetPaise ? "text-danger-600" : "text-success-600")}>{analytics.currentMonthTotalPaise > analytics.monthlyBudgetPaise ? `${formatINR(analytics.currentMonthTotalPaise - analytics.monthlyBudgetPaise)} over budget` : `${formatINR(analytics.monthlyBudgetPaise - analytics.currentMonthTotalPaise)} remaining`}</p>
+          </> : <Link href="/rooms" className="text-xs font-semibold text-royal-700 hover:underline">Set a room budget</Link>}
+        </CardContent>
+      </Card>
+      <>
           <div className="grid gap-6 lg:grid-cols-12">
             {/* Stacked Spending Trend */}
             <Card className="min-w-0 lg:col-span-8">
@@ -304,42 +297,8 @@ export function AnalyticsView({ analytics, authConfigured }: AnalyticsViewProps)
                 </div>
                 <Badge variant="default">INR (₹)</Badge>
               </CardHeader>
-              <CardContent
-                role="img"
-                aria-label="Stacked bar chart showing Rent, Utilities, and Other spending"
-                className="h-72 min-w-0"
-              >
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={chartData} margin={{ top: 10, right: 8, left: -12, bottom: 0 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
-                    <XAxis
-                      dataKey="label"
-                      tick={{ fill: "#526071", fontSize: 10 }}
-                      interval="preserveStartEnd"
-                      axisLine={false}
-                      tickLine={false}
-                    />
-                    <YAxis
-                      tick={{ fill: "#526071", fontSize: 10 }}
-                      width={52}
-                      axisLine={false}
-                      tickLine={false}
-                      tickFormatter={formatShortRupeeTick}
-                    />
-                    <Tooltip
-                      formatter={(value) => formatINR(Math.round(Number(value) * 100))}
-                      contentStyle={{
-                        borderRadius: 12,
-                        borderColor: "#cbd5e1",
-                        fontSize: 12,
-                      }}
-                    />
-                    <Legend wrapperStyle={{ fontSize: 12 }} />
-                    <Bar dataKey="Rent" stackId="a" fill="#0b1530" radius={[0, 0, 0, 0]} />
-                    <Bar dataKey="Utilities" stackId="a" fill="#1d4ed8" radius={[0, 0, 0, 0]} />
-                    <Bar dataKey="Other" stackId="a" fill="#93c5fd" radius={[6, 6, 0, 0]} />
-                  </BarChart>
-                </ResponsiveContainer>
+              <CardContent className="min-w-0">
+                <SpendTrend series={analytics.series} />
               </CardContent>
             </Card>
 
@@ -352,6 +311,7 @@ export function AnalyticsView({ analytics, authConfigured }: AnalyticsViewProps)
                 </div>
               </CardHeader>
               <CardContent className="space-y-3.5">
+                {analytics.categories.length === 0 && <p className="text-xs text-ink-500">No category spending in this period.</p>}
                 {analytics.categories.map((row) => {
                   const meta = EXPENSE_CATEGORY_META[row.category];
                   return (
@@ -393,15 +353,15 @@ export function AnalyticsView({ analytics, authConfigured }: AnalyticsViewProps)
               >
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={memberChartData} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
+                    <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" vertical={false} />
                     <XAxis
                       dataKey="name"
-                      tick={{ fill: "#526071", fontSize: 10 }}
+                      tick={{ fill: "var(--color-ink-500)", fontSize: 10 }}
                       axisLine={false}
                       tickLine={false}
                     />
                     <YAxis
-                      tick={{ fill: "#526071", fontSize: 10 }}
+                      tick={{ fill: "var(--color-ink-500)", fontSize: 10 }}
                       width={52}
                       axisLine={false}
                       tickLine={false}
@@ -409,11 +369,11 @@ export function AnalyticsView({ analytics, authConfigured }: AnalyticsViewProps)
                     />
                     <Tooltip
                       formatter={(value) => formatINR(Math.round(Number(value) * 100))}
-                      contentStyle={{ borderRadius: 12, borderColor: "#cbd5e1", fontSize: 12 }}
+                      contentStyle={{ borderRadius: 12, borderColor: "var(--color-border)", background: "var(--color-surface)", color: "var(--color-ink-900)", fontSize: 12 }}
                     />
                     <Legend wrapperStyle={{ fontSize: 12 }} />
-                    <Bar dataKey="Paid" fill="#1d4ed8" radius={[6, 6, 0, 0]} />
-                    <Bar dataKey="Share" fill="#93c5fd" radius={[6, 6, 0, 0]} />
+                    <Bar isAnimationActive={false} dataKey="Paid" fill="#1d4ed8" radius={[6, 6, 0, 0]} />
+                    <Bar isAnimationActive={false} dataKey="Share" fill="#93c5fd" radius={[6, 6, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
               </CardContent>
@@ -513,8 +473,7 @@ export function AnalyticsView({ analytics, authConfigured }: AnalyticsViewProps)
               ))}
             </CardContent>
           </Card>
-        </>
-      )}
+      </>
     </div>
   );
 }

@@ -1,7 +1,10 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { webMutation, requestJson, mutationMessage, stageLabel, type WriteStage } from "@/lib/client/web-write";
+import { billCycleFingerprint, billIntentFingerprint } from "@/lib/client/bill-edit-fingerprint";
 import {
   AlertCircle,
   AlertTriangle,
@@ -28,19 +31,19 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
+import { PickerInput } from "@/components/ui/picker-input";
 import { Input, Label, Select } from "@/components/ui/input";
 import { ProgressBar } from "@/components/ui/progress";
 import { LinkPendingArrow } from "@/components/ui/link-pending-indicator";
 import { useDialogAccessibility } from "@/lib/hooks/use-dialog-accessibility";
 import {
   archiveRecurringBillAction,
-  createRecurringBillAction,
-  payBillCycleAction,
   reactivateRecurringBillAction,
-  updateRecurringBillAction,
 } from "@/features/bills/actions";
 import type { BillCycleDTO, RoomBillsDTO } from "@/lib/dal/bills";
 import {
+  BILL_LOOKAHEAD_MONTHS,
+  isValidBillingMonth,
   formatBillingMonthLabel,
   formatOrdinalDay,
   getCurrentBillingMonthIST,
@@ -82,7 +85,20 @@ export function BillsView({
     text: string;
   } | null>(null);
   const [modalError, setModalError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const router = useRouter();
+  const [transitionPending, startTransition] = useTransition();
+  const actionInFlightRef = useRef(false);
+  const [writeStage, setWriteStage] = useState<WriteStage | null>(null);
+  const [confirmedPaid, setConfirmedPaid] = useState<Record<string, true>>({});
+  const [uncertain, setUncertain] = useState(false);
+  const isPending = transitionPending || writeStage !== null;
+  const finishUncertain = () => {
+    setPayCycle(null);
+    setTemplateModal(null);
+    setUncertain(false);
+    setModalError(null);
+    startTransition(() => router.refresh());
+  };
 
   // Add/Edit template modal
   const [templateModal, setTemplateModal] = useState<{
@@ -138,7 +154,7 @@ export function BillsView({
   useEffect(() => {
     if (!highlightCycleId) return;
     const el = document.getElementById(`bill-${highlightCycleId}`);
-    if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
+    if (el) el.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "center" });
   }, [highlightCycleId]);
 
   if (!authConfigured || !bills) {
@@ -169,6 +185,9 @@ export function BillsView({
   }
 
   const openCreateModal = () => {
+    if (isPending || uncertain || actionInFlightRef.current) return;
+    setUncertain(false);
+    setModalError(null);
     setTplTitle("");
     setTplProvider("");
     setTplCategory("RENT");
@@ -197,6 +216,9 @@ export function BillsView({
   };
 
   const openEditModal = (cycle: BillCycleDTO) => {
+    if (isPending || uncertain || actionInFlightRef.current) return;
+    setUncertain(false);
+    setModalError(null);
     setTplTitle(cycle.title);
     setTplProvider(cycle.provider);
     setTplCategory(cycle.category);
@@ -224,6 +246,9 @@ export function BillsView({
   };
 
   const openPayModal = (cycle: BillCycleDTO) => {
+    if (isPending || uncertain || actionInFlightRef.current || confirmedPaid[cycle.cycleId] || cycle.status === "PAID") return;
+    setUncertain(false);
+    setModalError(null);
     const me = bills.members.find((m) => m.isCurrentUser) ?? bills.members[0];
     setPayCycle(cycle);
     setPayAmount((cycle.amountPaise / 100).toFixed(2));
@@ -232,10 +257,20 @@ export function BillsView({
     setPayNote("");
   };
 
+  const freshBills = async () => {
+    const { status, data } = await requestJson<{ bills: RoomBillsDTO }>(
+      `/api/v1/rooms/${encodeURIComponent(bills.roomId)}/bills?month=${encodeURIComponent(bills.billingMonth)}`
+    );
+    if (status !== 200 || !data.bills) throw new Error("Could not check bill status.");
+    return data.bills;
+  };
+
   const handleSaveTemplate = (event: React.FormEvent) => {
     event.preventDefault();
+    if (actionInFlightRef.current || isPending || uncertain || !templateModal) return;
+    actionInFlightRef.current = true;
     setFeedback(null);
-
+    setModalError(null);
     const payload = {
       roomId: bills.roomId,
       title: tplTitle,
@@ -263,71 +298,104 @@ export function BillsView({
           : undefined,
     };
 
-    setModalError(null);
-    startTransition(async () => {
-      const result = templateModal?.editing
-        ? await updateRecurringBillAction({
-            ...payload,
-            billId: templateModal.editing.recurringBillId,
-          })
-        : await createRecurringBillAction(payload);
 
-      if (result.ok) {
-        setTemplateModal(null);
-        setModalError(null);
-        setFeedback({ tone: "success", text: result.message });
-      } else {
-        setModalError(result.message);
+    const editing = templateModal.editing;
+    void (async () => {
+      try {
+        const intent = billIntentFingerprint(payload);
+        const initial = editing ? billCycleFingerprint(editing) : null;
+        const result = await webMutation({
+          path: editing ? `/api/v1/bills/${encodeURIComponent(editing.recurringBillId)}` : `/api/v1/rooms/${encodeURIComponent(bills.roomId)}/bills`,
+          method: editing ? "PATCH" : "POST", payload, onStage: setWriteStage,
+          verify: editing ? async () => {
+            const fresh = (await freshBills()).cycles.find(c => c.recurringBillId === editing.recurringBillId && c.status !== "PAID");
+            const actual = fresh ? billCycleFingerprint(fresh) : null;
+            return actual && intent && actual === intent ? "applied" : actual && initial && actual === initial ? "unchanged" : "unknown";
+          } : undefined,
+          // No automatic replay for edits without an atomic revision precondition.
+        });
+        if (result.ok) {
+          setTemplateModal(null);
+          setFeedback({ tone: "success", text: result.message });
+          router.refresh();
+        } else setModalError(mutationMessage(result));
+      } catch {
+        setUncertain(true);
+        setModalError("Could not verify whether the bill was saved. Refresh before trying again.");
+      } finally {
+        actionInFlightRef.current = false;
+        setWriteStage(null);
       }
-    });
+    })();
   };
 
   const handlePay = (event: React.FormEvent) => {
     event.preventDefault();
-    if (!payCycle) return;
+    if (!payCycle || actionInFlightRef.current || isPending || uncertain || confirmedPaid[payCycle.cycleId]) return;
+    const cycleId = payCycle.cycleId;
+    actionInFlightRef.current = true;
     setFeedback(null);
     setModalError(null);
-
-    startTransition(async () => {
-      const result = await payBillCycleAction({
-        roomId: bills.roomId,
-        cycleId: payCycle.cycleId,
-        paidByUserId: payPayerId,
-        actualAmountRupees: payAmount,
-        paidDate: payDate,
-        note: payNote.trim() || undefined,
-      });
-
-      if (result.ok) {
-        setModalError(null);
-        setFeedback({ tone: "success", text: result.message });
-        setPayCycle(null);
-      } else {
-        setModalError(result.message);
+    void (async () => {
+      try {
+        const result = await webMutation({
+          path: `/api/v1/bill-cycles/${encodeURIComponent(cycleId)}/pay`,
+          method: "POST",
+          payload: { roomId: bills.roomId, paidByUserId: payPayerId, actualAmountRupees: payAmount, paidDate: payDate, note: payNote.trim() || undefined },
+          onStage: setWriteStage,
+          retrySafe: true, // Backend atomically guards one payment per cycle.
+          verify: async () => {
+            const fresh = (await freshBills()).cycles.find(c => c.cycleId === cycleId);
+            if (!fresh) return "unknown";
+            if (fresh.status === "PAID") return "applied";
+            return "unchanged";
+          },
+        });
+        if (result.ok) {
+          setConfirmedPaid(previous => ({ ...previous, [cycleId]: true }));
+          setPayCycle(null);
+          setFeedback({ tone: "success", text: result.message });
+          router.refresh();
+        } else setModalError(mutationMessage(result));
+      } catch {
+        setUncertain(true);
+        setModalError("Could not confirm this payment. Refresh before trying again to avoid duplicates.");
+      } finally {
+        actionInFlightRef.current = false;
+        setWriteStage(null);
       }
-    });
+    })();
   };
 
   const handleArchive = (billId: string) => {
+    if (actionInFlightRef.current || isPending) return;
+    actionInFlightRef.current = true;
     setFeedback(null);
     setModalError(null);
     startTransition(async () => {
-      const result = await archiveRecurringBillAction(bills.roomId, billId);
-      if (result.ok) {
-        setModalError(null);
-        setFeedback({ tone: "success", text: result.message });
-        setArchiveTarget(null);
-      } else {
-        setModalError(result.message);
-      }
+      try {
+        const result = await archiveRecurringBillAction(bills.roomId, billId);
+        if (result.ok) {
+          setFeedback({ tone: "success", text: result.message });
+          setArchiveTarget(null);
+        } else setModalError(result.message);
+      } catch {
+        setModalError("Connection interrupted. Refresh to check the current bill status.");
+      } finally { actionInFlightRef.current = false; }
     });
   };
 
   const handleReactivate = (billId: string) => {
+    if (actionInFlightRef.current || isPending) return;
+    actionInFlightRef.current = true;
     setFeedback(null);
     startTransition(async () => {
-      const result = await reactivateRecurringBillAction(bills.roomId, billId);
-      setFeedback({ tone: result.ok ? "success" : "error", text: result.message });
+      try {
+        const result = await reactivateRecurringBillAction(bills.roomId, billId);
+        setFeedback({ tone: result.ok ? "success" : "error", text: result.message });
+      } catch {
+        setFeedback({tone: "error", text: "Connection interrupted. Refresh to check the current bill status."});
+      } finally { actionInFlightRef.current = false; }
     });
   };
 
@@ -405,6 +473,10 @@ export function BillsView({
     }
   })();
 
+  const currentMonth = getCurrentBillingMonthIST();
+  const maxMonth = shiftBillingMonth(currentMonth, BILL_LOOKAHEAD_MONTHS);
+  const selectableMonths = Array.from({ length: 25 + BILL_LOOKAHEAD_MONTHS }, (_, index) => shiftBillingMonth(currentMonth, index - 24));
+  if (!selectableMonths.includes(bills.billingMonth)) selectableMonths.unshift(bills.billingMonth);
   const filtered =
     statusFilter === "ALL"
       ? bills.cycles
@@ -441,10 +513,14 @@ export function BillsView({
                   <ChevronLeft className="h-4 w-4" />
                 </LinkPendingArrow>
               </Link>
-              <span className="px-2 text-xs font-bold text-navy-900">
-                {formatBillingMonthLabel(bills.billingMonth)}
-              </span>
-              <Link
+              <Select aria-label="Choose billing month" className="h-8 w-40 border-0 px-1 text-xs font-bold" value={bills.billingMonth}
+                onChange={event => {
+                  const month = event.currentTarget.value;
+                  if (isValidBillingMonth(month) && month <= maxMonth) startTransition(() => router.push(`/bills?month=${month}`));
+                }}>
+                {selectableMonths.map(month => <option key={month} value={month}>{formatBillingMonthLabel(month)}</option>)}
+              </Select>
+              {bills.billingMonth < maxMonth ? <Link
                 href={`/bills?month=${shiftBillingMonth(bills.billingMonth, 1)}`}
                 prefetch={false}
                 aria-label="Next month"
@@ -453,7 +529,7 @@ export function BillsView({
                 <LinkPendingArrow>
                   <ChevronRight className="h-4 w-4" />
                 </LinkPendingArrow>
-              </Link>
+              </Link> : <Button size="icon" variant="ghost" disabled aria-label="Next month unavailable"><ChevronRight className="h-4 w-4" /></Button>}
             </div>
             {bills.billingMonth !== getCurrentBillingMonthIST() && (
               <Link
@@ -474,6 +550,7 @@ export function BillsView({
         }
       />
 
+      {uncertain && !payCycle && !templateModal && <div role="alert" className="flex flex-wrap items-center gap-2 rounded-xl border border-warning-100 bg-warning-50 p-3 text-xs text-warning-700">A previous change could not be verified. <Button variant="outline" size="sm" onClick={finishUncertain}>Refresh status</Button></div>}
       {feedback && (
         <div
           role={feedback.tone === "error" ? "alert" : "status"}
@@ -569,7 +646,7 @@ export function BillsView({
         ) : (
           <EmptyState
             icon={CalendarClock}
-            title="No recurring bills for this month"
+            title={bills.billingMonth > maxMonth ? "Choose a month within the next 12 months" : "No recurring bills for this month"}
             description="Add monthly rent, electricity, Wi-Fi, cook salary, water, or gas templates to automate tracking and reminders."
             action={
               bills.canManageTemplates ? (
@@ -596,7 +673,7 @@ export function BillsView({
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {filtered.map((cycle) => {
             const meta = EXPENSE_CATEGORY_META[cycle.category];
-            const isPaid = cycle.status === "PAID";
+            const isPaid = cycle.status === "PAID" || Boolean(confirmedPaid[cycle.cycleId]);
             const isHighlighted = highlightCycleId === cycle.cycleId;
             return (
               <Card
@@ -637,7 +714,7 @@ export function BillsView({
                     {(cycle.status === "DUE_TODAY" || cycle.status === "DUE_SOON") && (
                       <Clock className="h-3 w-3" />
                     )}
-                    {cycle.status === "PAID"
+                    {isPaid
                       ? "Paid"
                       : cycle.status === "OVERDUE"
                         ? "Overdue"
@@ -1024,7 +1101,7 @@ export function BillsView({
 
               <div>
                 <Label htmlFor="bill-effective-start">Effective Start Date</Label>
-                <Input
+                <PickerInput
                   id="bill-effective-start"
                   type="date"
                   value={tplEffectiveStart}
@@ -1188,8 +1265,9 @@ export function BillsView({
                 <Button variant="outline" className="flex-1" onClick={() => setTemplateModal(null)}>
                   Cancel
                 </Button>
-                <Button type="submit" className="flex-1" disabled={isPending}>
-                  {isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : "Save Bill"}
+                {uncertain && <Button type="button" variant="outline" onClick={finishUncertain}>Refresh status</Button>}
+                <Button type="submit" className="flex-1" disabled={isPending || uncertain}>
+                  {isPending && <Loader2 className="h-4 w-4 animate-spin" />} {stageLabel(writeStage, "Save Bill")}
                 </Button>
               </div>
             </form>
@@ -1266,7 +1344,7 @@ export function BillsView({
                 </div>
                 <div>
                   <Label htmlFor="pay-date">Payment Date</Label>
-                  <Input
+                  <PickerInput
                     id="pay-date"
                     type="date"
                     value={payDate}
@@ -1329,8 +1407,9 @@ export function BillsView({
                 <Button variant="outline" className="flex-1" onClick={() => setPayCycle(null)}>
                   Cancel
                 </Button>
-                <Button type="submit" className="flex-1" disabled={isPending}>
-                  {isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : "Confirm & Log"}
+                {uncertain && <Button type="button" variant="outline" onClick={finishUncertain}>Refresh status</Button>}
+                <Button type="submit" className="flex-1" disabled={isPending || uncertain}>
+                  {isPending && <Loader2 className="h-4 w-4 animate-spin" />} {stageLabel(writeStage, "Confirm & Log")}
                 </Button>
               </div>
             </form>

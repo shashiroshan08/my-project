@@ -9,6 +9,7 @@ import { getRoomMembersForExpenses, type ExpenseMemberOptionDTO } from "@/lib/da
 import { requireRoomMember } from "@/lib/dal/rooms";
 import { isAuthConfigured } from "@/lib/env";
 import {
+  BILL_LOOKAHEAD_MONTHS,
   buildDueDateString,
   dateToYmdIST,
   deriveBillCycleStatus,
@@ -269,7 +270,7 @@ declare global {
 }
 
 const BILL_CYCLE_COOLDOWN_MS = 10 * 60 * 1000; // 10 minutes per room+month
-const MOBILE_BILL_LOOKAHEAD_MONTHS = 12; // Bounded, explicitly selected month only
+
 
 function getBillCycleCooldownMap(): Map<string, number> {
   if (!globalThis.__roomieflowBillCycleCooldown) {
@@ -440,7 +441,7 @@ export const getRoomBillsDTO = cache(
   async (
     roomId: string,
     requestedMonth?: string,
-    includeMobileFutureMonths = false
+    includeSelectedFutureMonth = false
   ): Promise<RoomBillsDTO | null> => {
     if (!isAuthConfigured()) return null;
     const session = await getCurrentSession();
@@ -457,17 +458,17 @@ export const getRoomBillsDTO = cache(
         : currentMonth;
 
     // Only generate the selected month, not the entire future range. Leave
-    // historical months, cron and web views on their existing policy.
+    // historical months, cron and unrelated views on their existing policy.
     if (billingMonth === currentMonth) {
       await ensureMonthBillCycles(roomId, currentMonth);
       await syncRoomReminders(roomId).catch(() => {});
     } else if (
-      includeMobileFutureMonths &&
+      includeSelectedFutureMonth &&
       billingMonth > currentMonth &&
-      billingMonth <= shiftBillingMonth(currentMonth, MOBILE_BILL_LOOKAHEAD_MONTHS)
+      billingMonth <= shiftBillingMonth(currentMonth, BILL_LOOKAHEAD_MONTHS)
     ) {
       await ensureMonthBillCycles(roomId, billingMonth, {
-        maxFutureMonths: MOBILE_BILL_LOOKAHEAD_MONTHS,
+        maxFutureMonths: BILL_LOOKAHEAD_MONTHS,
       });
     }
 

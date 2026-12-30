@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { AlertCircle, Check, IndianRupee, Loader2, Percent, X } from "lucide-react";
 import { useDialogAccessibility } from "@/lib/hooks/use-dialog-accessibility";
 import { Button } from "@/components/ui/button";
+import { PickerInput } from "@/components/ui/picker-input";
 import { Input, Label, Select } from "@/components/ui/input";
 import {
   createExpenseAction,
@@ -321,7 +322,7 @@ function ExpenseFormModalInner({
             </div>
             <div>
               <Label htmlFor="exp-form-date">Date</Label>
-              <Input
+              <PickerInput
                 id="exp-form-date"
                 type="date"
                 value={incurredDate}

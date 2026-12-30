@@ -26,6 +26,7 @@ export default async function ChoresPage({
 
   return (
     <ChoresView
+      key={`${activeRoomId ?? "none"}:${initialTab}:${params.occurrence ?? ""}`}
       chores={chores}
       authConfigured={authConfigured}
       highlightOccurrenceId={params.occurrence ?? null}

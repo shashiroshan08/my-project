@@ -2,6 +2,8 @@
  * IST-aware date-only helpers for recurring rent/utility bill cycles.
  */
 
+export const BILL_LOOKAHEAD_MONTHS = 12;
+
 export function getTodayDateIST(): string {
   return new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Kolkata",

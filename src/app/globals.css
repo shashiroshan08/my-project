@@ -127,3 +127,62 @@ aside.bg-navy-900 :focus-visible {
   background-color: rgba(148, 163, 184, 0.45);
   border-radius: 9999px;
 }
+
+/* App theme is scoped to signed-in surfaces; public marketing remains light. */
+.rf-app-theme[data-theme="dark"] {
+  color-scheme: dark;
+  --color-surface: #14233a;
+  --color-surface-muted: #0d1728;
+  --color-surface-subtle: #1b2c46;
+  --color-border: #293c55;
+  --color-border-strong: #455b76;
+  --color-ink-900: #f1f5ff;
+  --color-ink-700: #d3def1;
+  --color-ink-600: #b9c8dd;
+  --color-ink-500: #a7bad3;
+  --color-ink-400: #92a6c0;
+  --color-sky-soft-50: #172d49;
+  --color-success-50: #103729;
+  --color-success-100: #245740;
+  --color-success-200: #357453;
+  --color-warning-50: #382911;
+  --color-warning-100: #624619;
+  --color-danger-50: #3b202b;
+  --color-danger-100: #633343;
+  --shadow-card: 0 2px 10px rgba(0,0,0,.22);
+  --shadow-elevated: 0 12px 32px rgba(0,0,0,.35);
+}
+.rf-app-theme[data-theme="dark"] :is(.bg-white, [class~="bg-white/80"],[class~="bg-white/90"],[class~="bg-white/95"],[class~="bg-white/70"],[class~="bg-white/60"],[class~="bg-white/50"]) { background-color: var(--color-surface); }
+.rf-app-theme[data-theme="dark"] :is(.text-navy-900,.text-navy-800,.text-navy-700) { color: #edf4ff; }
+.rf-app-theme[data-theme="dark"] :is(.text-royal-700,.text-royal-800,.text-royal-900,.text-royal-600) { color: #93c5fd; }
+.rf-app-theme[data-theme="dark"] :is(.text-success-600,.text-success-700) { color: #78e0af; }
+.rf-app-theme[data-theme="dark"] :is(.text-warning-600,.text-warning-700,.text-amber-800,.text-amber-900,.text-orange-700) { color: #fcd38a; }
+.rf-app-theme[data-theme="dark"] :is(.text-danger-600,.text-danger-700) { color: #ffa5b7; }
+.rf-app-theme[data-theme="dark"] :is(.text-indigo-700,.text-sky-700) { color: #a8c5ff; }
+.rf-app-theme[data-theme="dark"] :is(.text-emerald-700) { color: #78e0af; }
+.rf-app-theme[data-theme="dark"] :is(.text-slate-600,.text-slate-700) { color: #c4d2e5; }
+.rf-app-theme[data-theme="dark"] :is(.bg-indigo-50,.bg-sky-50,.bg-slate-100,[class~="bg-navy-900/10"]) { background-color: #243955; }
+.rf-app-theme[data-theme="dark"] :is(.bg-amber-50,.bg-orange-50) { background-color: #382911; }
+.rf-app-theme[data-theme="dark"] .bg-emerald-50 { background-color: #103729; }
+.rf-app-theme[data-theme="dark"] :is(.border-sky-soft-200,.border-indigo-200,.border-sky-200,.border-slate-200,.border-amber-200,.border-orange-200,.border-emerald-200,[class~="border-navy-900/15"]) { border-color: var(--color-border-strong); }
+.rf-app-theme[data-theme="dark"] :is([class~="from-white"],[class~="from-white/80"]) { --tw-gradient-from: var(--color-surface); }
+.rf-app-theme[data-theme="dark"] [class~="via-white"] { --tw-gradient-via: var(--color-surface); }
+.rf-app-theme[data-theme="dark"] [class~="to-white"] { --tw-gradient-to: var(--color-surface); }
+.rf-app-theme[data-theme="dark"] :is([class~="hover:text-navy-900"]:hover,[class~="hover:text-royal-700"]:hover) { color: #bfdbfe; }
+.rf-app-theme[data-theme="dark"] [class~="hover:bg-white"]:hover { background-color: var(--color-surface-subtle); }
+.rf-app-theme[data-theme="dark"] :is([class~="ring-white"],[class~="border-white"]) { --tw-ring-color: var(--color-surface); border-color: var(--color-surface); }
+
+/* Native browser date/time fields retain keyboard and OS picker support. */
+.rf-app-theme input:is([type="date"],[type="month"],[type="time"]) { cursor: pointer; min-width: 0; }
+
+/* Lightweight motion, preserving OS reduced-motion preference. */
+@keyframes rf-enter { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+@media (prefers-reduced-motion: no-preference) {
+  .rf-app-theme [role="dialog"], .rf-app-theme [role="status"] { animation: rf-enter .16s ease-out; }
+  .rf-app-theme button:not(:disabled) { transition: background-color .15s, border-color .15s, box-shadow .15s, transform .12s; }
+  .rf-app-theme button:not(:disabled):active { transform: scale(.98); }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .rf-app-theme *, .rf-app-theme *::before, .rf-app-theme *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+}

@@ -292,7 +292,9 @@ describe("Part 2: Settings helpers, session actions, and UI", () => {
         initialSection: "appearance",
       })
     );
-    expect(appearanceHtml).toContain("RoomieFlow Light (Active)");
+    expect(appearanceHtml).toContain("Light (Active)");
+    expect(appearanceHtml).toContain("Dark");
+    expect(appearanceHtml).toContain("System");
     expect(appearanceHtml).not.toContain('role="switch"');
 
     const notificationsHtml = renderToStaticMarkup(

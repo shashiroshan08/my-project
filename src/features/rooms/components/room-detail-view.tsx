@@ -30,6 +30,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Badge } from "@/components/ui/badge";
 import { Avatar } from "@/components/ui/avatar";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { PickerInput } from "@/components/ui/picker-input";
 import { Input, Label, Select } from "@/components/ui/input";
 import { formatOrdinalDay } from "@/lib/bills/dates";
 import {
@@ -844,7 +845,7 @@ export function RoomDetailView({ room }: { room: RoomDetailDTO }) {
               </div>
               <div>
                 <Label htmlFor="edit-billing-start">Billing Start Date</Label>
-                <Input
+                <PickerInput
                   id="edit-billing-start"
                   type="date"
                   value={editBillingStartDate}

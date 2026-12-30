@@ -20,11 +20,12 @@ export default async function BillsPage({
   const activeRoomId = authConfigured ? await getActiveRoomId() : null;
   const bills =
     authConfigured && activeRoomId
-      ? await getRoomBillsDTO(activeRoomId, params.month)
+      ? await getRoomBillsDTO(activeRoomId, params.month, true)
       : null;
 
   return (
     <BillsView
+      key={`${activeRoomId ?? "none"}:${bills?.billingMonth ?? ""}:${params.cycle ?? ""}`}
       bills={bills}
       authConfigured={authConfigured}
       highlightCycleId={params.cycle ?? null}

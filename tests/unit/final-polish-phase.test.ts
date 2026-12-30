@@ -213,8 +213,10 @@ describe("Final Polish Phase regression tests", () => {
     expect(analytics).toContain("firstNameCounts");
 
     const miniChart = readSrc("src/features/analytics/components/mini-spend-chart.tsx");
-    expect(miniChart).toContain("<YAxis");
-    expect(miniChart).toContain('role="img"');
+    expect(miniChart).toContain("<SpendTrend");
+    const trend = readSrc("src/features/analytics/components/spend-trend.tsx");
+    expect(trend).toContain('aria-pressed=');
+    expect(trend).toContain('aria-live="polite"');
 
     const dashboard = readSrc("src/app/(app)/dashboard/page.tsx");
     expect(dashboard).toContain("priorMonthOverdueCount > 0");

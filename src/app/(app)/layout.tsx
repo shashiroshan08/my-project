@@ -1,3 +1,4 @@
+import { AppTheme } from "@/components/layout/app-theme";
 import { AppShell } from "@/components/layout/app-shell";
 import { requireSession } from "@/lib/dal/auth";
 import { getUnreadNotificationCount } from "@/lib/dal/notifications";
@@ -25,6 +26,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     : [null, 0, [], null];
 
   return (
+    <AppTheme>
     <AppShell
       currentUser={currentUser}
       authConfigured={authConfigured}
@@ -34,5 +36,6 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     >
       {children}
     </AppShell>
+    </AppTheme>
   );
 }

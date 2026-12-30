@@ -2,6 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { webMutation, requestJson, mutationMessage, stageLabel, type WriteStage } from "@/lib/client/web-write";
+import { taskEditFingerprint } from "@/lib/client/task-edit-fingerprint";
 import {
   AlertCircle,
   Archive,
@@ -31,16 +34,14 @@ import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
+import { PickerInput } from "@/components/ui/picker-input";
 import { Input, Label, Select } from "@/components/ui/input";
 import { useDialogAccessibility } from "@/lib/hooks/use-dialog-accessibility";
 import {
   archiveChoreAction,
-  completeChoreOccurrenceAction,
-  createChoreAction,
   reassignChoreOccurrenceAction,
   reopenChoreOccurrenceAction,
   setChoreOccurrenceInProgressAction,
-  updateChoreAction,
 } from "@/features/chores/actions";
 import { CHORE_FREQUENCIES } from "@/features/chores/schemas";
 import type { ChoreOccurrenceDTO, RoomChoresDTO } from "@/lib/dal/chores";
@@ -104,6 +105,7 @@ export function ChoresView({
   const [categoryFilter, setCategoryFilter] = useState<"ALL" | TaskCategoryValue>("ALL");
   const [assigneeFilter, setAssigneeFilter] = useState<string>("ALL");
   const [dateFilter, setDateFilter] = useState<string>("");
+  const [searchText, setSearchText] = useState("");
 
   const [feedback, setFeedback] = useState<{
     tone: "success" | "error";
@@ -161,16 +163,29 @@ export function ChoresView({
     useState<ChoreRotationModeValue>("ROUND_ROBIN");
   const [editRotationOrder, setEditRotationOrder] = useState<string[]>([]);
 
-  const [isPending, startTransition] = useTransition();
+  const router = useRouter();
+  const [transitionPending, startTransition] = useTransition();
+  const [writeStage, setWriteStage] = useState<WriteStage | null>(null);
+  const [uncertain, setUncertain] = useState(false);
+  const isPending = transitionPending || writeStage !== null;
+  const finishUncertain = () => {
+    setEditTarget(null);
+    setCreateOpen(false);
+    setCompleteTarget(null);
+    setUncertain(false);
+    setModalError(null);
+    startTransition(() => router.refresh());
+  };
   const actionInFlightRef = useRef(false);
 
   useEffect(() => {
     if (!highlightOccurrenceId) return;
-    const el = document.getElementById(`occurrence-${highlightOccurrenceId}`);
-    if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
+    const el = document.getElementById(`chore-${highlightOccurrenceId}`);
+    if (el) el.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "center" });
   }, [highlightOccurrenceId]);
 
   const openEditTask = (occ: ChoreOccurrenceDTO) => {
+    if (isPending || uncertain || actionInFlightRef.current) return;
     setEditTitle(occ.title);
     setEditCategory(occ.category);
     setEditFrequency(occ.frequency);
@@ -233,6 +248,8 @@ export function ChoresView({
           : chores.activeOccurrences;
 
     return base.filter((item) => {
+      const query = searchText.trim().toLocaleLowerCase();
+      if (query && ![item.title, item.description, item.assignedToName, TASK_CATEGORY_META[item.category].label].join(" ").toLocaleLowerCase().includes(query)) return false;
       if (tab !== "HISTORY" && statusFilter !== "ALL" && item.lifecycleStatus !== statusFilter) {
         return false;
       }
@@ -252,7 +269,7 @@ export function ChoresView({
       }
       return true;
     });
-  }, [chores, tab, statusFilter, categoryFilter, assigneeFilter, dateFilter]);
+  }, [chores, tab, statusFilter, categoryFilter, assigneeFilter, dateFilter, searchText]);
 
   const scheduleGroups = useMemo(() => {
     const groups = new Map<string, ChoreOccurrenceDTO[]>();
@@ -297,16 +314,18 @@ export function ChoresView({
     statusFilter !== "ALL" ||
     categoryFilter !== "ALL" ||
     assigneeFilter !== "ALL" ||
-    Boolean(dateFilter);
+    Boolean(dateFilter) || Boolean(searchText.trim());
 
   const clearFilters = () => {
     setStatusFilter("ALL");
     setCategoryFilter("ALL");
     setAssigneeFilter("ALL");
     setDateFilter("");
+    setSearchText("");
   };
 
   const openCreate = () => {
+    if (isPending || uncertain || actionInFlightRef.current) return;
     setTitle("");
     setDescription("");
     setCategory("CLEANING");
@@ -322,6 +341,7 @@ export function ChoresView({
   };
 
   const openCompleteModal = (occ: ChoreOccurrenceDTO) => {
+    if (!occ.canComplete || occ.dueDate > getTodayDateIST() || isPending || uncertain) return;
     setCompleteTarget(occ);
     setCompleteNote("");
     setLogExpenseEnabled(false);
@@ -342,7 +362,7 @@ export function ChoresView({
 
   const handleCreate = (event: React.FormEvent) => {
     event.preventDefault();
-    if (actionInFlightRef.current || isPending) return;
+    if (actionInFlightRef.current || isPending || uncertain) return;
     const assignees =
       selectedAssignees.length > 0
         ? selectedAssignees
@@ -353,14 +373,15 @@ export function ChoresView({
 
     actionInFlightRef.current = true;
     setFeedback(null);
+    setModalError(null);
 
     const rotationEnabled = isRecurring && assignmentMode !== "MANUAL";
     const rotationMode: ChoreRotationModeValue =
       assignmentMode === "FAIR_BALANCE" ? "FAIR_BALANCE" : "ROUND_ROBIN";
 
-    startTransition(async () => {
+    void (async () => {
       try {
-        const result = await createChoreAction({
+        const result = await webMutation({ path: `/api/v1/rooms/${encodeURIComponent(chores.roomId)}/chores`, method: "POST", onStage: setWriteStage, payload: {
           roomId: chores.roomId,
           title,
           description: description.trim() || undefined,
@@ -376,23 +397,29 @@ export function ChoresView({
           rotationOrder: rotationEnabled ? rotationOrder : assignees,
           initialAssigneeUserId: assignees[0],
           assigneeIds: assignees,
-        });
+        }});
         if (result.ok) {
           setModalError(null);
           setFeedback({ tone: "success", text: result.message });
           setCreateOpen(false);
+          router.refresh();
         } else {
-          setModalError(result.message);
+          setModalError(mutationMessage(result));
         }
+      } catch {
+        setUncertain(true);
+        setModalError("Could not confirm this task was created. Refresh before trying again.");
       } finally {
         actionInFlightRef.current = false;
+        setWriteStage(null);
       }
-    });
+    })();
   };
 
   const handleConfirmComplete = (event: React.FormEvent) => {
     event.preventDefault();
-    if (!completeTarget || actionInFlightRef.current || isPending) return;
+    if (!completeTarget || completeTarget.dueDate > getTodayDateIST() || actionInFlightRef.current || isPending || uncertain) return;
+    const occurrenceId = completeTarget.id;
     actionInFlightRef.current = true;
     setFeedback(null);
     setModalError(null);
@@ -410,14 +437,18 @@ export function ChoresView({
         }
       : undefined;
 
-    startTransition(async () => {
+    void (async () => {
       try {
-        const result = await completeChoreOccurrenceAction(
-          chores.roomId,
-          completeTarget.id,
-          completeNote.trim() || undefined,
-          optionalExpense
-        );
+        const result = await webMutation({
+          path: `/api/v1/chore-occurrences/${encodeURIComponent(occurrenceId)}`, method: "POST", onStage: setWriteStage,
+          payload: { action: "complete", roomId: chores.roomId, note: completeNote.trim() || undefined, optionalExpense },
+          verify: async () => {
+            const { status, data } = await requestJson<{ chores: RoomChoresDTO }>(`/api/v1/rooms/${encodeURIComponent(chores.roomId)}/chores`);
+            if (status !== 200 || !data.chores) return "unknown";
+            if (data.chores.historyOccurrences.some(item => item.id === occurrenceId && item.status === "COMPLETED")) return "applied";
+            return data.chores.activeOccurrences.some(item => item.id === occurrenceId) ? "unchanged" : "unknown";
+          },
+        });
         if (result.ok) {
           setModalError(null);
           setFeedback({
@@ -426,13 +457,18 @@ export function ChoresView({
             expenseId: result.data?.expenseId,
           });
           setCompleteTarget(null);
+          router.refresh();
         } else {
-          setModalError(result.message);
+          setModalError(mutationMessage(result));
         }
+      } catch {
+        setUncertain(true);
+        setModalError("Could not confirm task completion. Refresh before attempting completion again.");
       } finally {
         actionInFlightRef.current = false;
+        setWriteStage(null);
       }
-    });
+    })();
   };
 
   const handleToggleProgress = (occ: ChoreOccurrenceDTO) => {
@@ -447,6 +483,9 @@ export function ChoresView({
           !occ.inProgress
         );
         setFeedback({ tone: result.ok ? "success" : "error", text: result.message });
+      } catch {
+        setModalError("Connection interrupted. Refresh before trying again.");
+        setFeedback({ tone: "error", text: "Connection interrupted. Refresh to check the task status." });
       } finally {
         actionInFlightRef.current = false;
       }
@@ -461,6 +500,9 @@ export function ChoresView({
       try {
         const result = await reopenChoreOccurrenceAction(chores.roomId, occurrenceId);
         setFeedback({ tone: result.ok ? "success" : "error", text: result.message });
+      } catch {
+        setModalError("Connection interrupted. Refresh before trying again.");
+        setFeedback({ tone: "error", text: "Connection interrupted. Refresh to check the task status." });
       } finally {
         actionInFlightRef.current = false;
       }
@@ -485,45 +527,60 @@ export function ChoresView({
           nextIds
         );
         setFeedback({ tone: result.ok ? "success" : "error", text: result.message });
+      } catch {
+        setModalError("Connection interrupted. Refresh before trying again.");
+        setFeedback({ tone: "error", text: "Connection interrupted. Refresh to check the task status." });
       } finally {
         actionInFlightRef.current = false;
       }
     });
   };
 
+  // Same updateChoreAction backend is exposed by the existing authenticated REST API.
   const handleSaveEdit = (event: React.FormEvent) => {
     event.preventDefault();
-    if (!editTarget || actionInFlightRef.current || isPending) return;
+    if (!editTarget || actionInFlightRef.current || isPending || uncertain) return;
     if (editRotationOrder.length === 0) {
       setModalError("Select at least one roommate for this task.");
       return;
     }
+    const target = editTarget;
+    const payload = {
+      roomId: chores.roomId, title: editTitle.trim(), area: TASK_CATEGORY_META[editCategory].label,
+      frequency: editFrequency, rotationEnabled: editRotationEnabled, rotationMode: editRotationMode,
+      rotationOrder: editRotationOrder,
+    };
     actionInFlightRef.current = true;
     setModalError(null);
     setFeedback(null);
-    startTransition(async () => {
+    void (async () => {
       try {
-        const result = await updateChoreAction({
-          roomId: chores.roomId,
-          choreId: editTarget.choreId,
-          title: editTitle.trim(),
-          area: TASK_CATEGORY_META[editCategory].label,
-          frequency: editFrequency,
-          rotationEnabled: editRotationEnabled,
-          rotationMode: editRotationMode,
-          rotationOrder: editRotationOrder,
+        const desired = taskEditFingerprint(payload);
+        const initial = taskEditFingerprint(target);
+        const result = await webMutation({
+          path: `/api/v1/chores/${encodeURIComponent(target.choreId)}`,
+          method: "PATCH", payload, onStage: setWriteStage,
+          verify: async () => {
+            const { status, data } = await requestJson<{ chores: RoomChoresDTO }>(`/api/v1/rooms/${encodeURIComponent(chores.roomId)}/chores`);
+            if (status !== 200 || !data.chores) return "unknown";
+            const fresh = data.chores.activeOccurrences.find(item => item.choreId === target.choreId);
+            const actual = fresh ? taskEditFingerprint(fresh) : null;
+            return actual && desired && actual === desired ? "applied" : actual && initial && actual === initial ? "unchanged" : "unknown";
+          },
         });
         if (result.ok) {
           setEditTarget(null);
-          setModalError(null);
           setFeedback({ tone: "success", text: result.message });
-        } else {
-          setModalError(result.message);
-        }
+          router.refresh();
+        } else setModalError(mutationMessage(result));
+      } catch {
+        setUncertain(true);
+        setModalError("Could not verify whether the task was saved. Refresh before trying again.");
       } finally {
         actionInFlightRef.current = false;
+        setWriteStage(null);
       }
-    });
+    })();
   };
 
   const handleArchive = (choreId: string) => {
@@ -541,6 +598,9 @@ export function ChoresView({
         } else {
           setModalError(result.message);
         }
+      } catch {
+        setModalError("Connection interrupted. Refresh before trying again.");
+        setFeedback({ tone: "error", text: "Connection interrupted. Refresh to check the task status." });
       } finally {
         actionInFlightRef.current = false;
       }
@@ -549,6 +609,7 @@ export function ChoresView({
 
   const renderTaskCard = (occ: ChoreOccurrenceDTO) => {
     const isDone = occ.status === "COMPLETED";
+    const futureTask = !isDone && occ.dueDate > getTodayDateIST();
     const isHighlighted = highlightOccurrenceId === occ.id;
     const catMeta = TASK_CATEGORY_META[occ.category];
     const priMeta = TASK_PRIORITY_META[occ.priority];
@@ -569,7 +630,7 @@ export function ChoresView({
         <CardContent className="space-y-3 p-4 sm:p-5">
           <div className="flex items-start justify-between gap-3">
             <div className="flex min-w-0 items-start gap-3">
-              <button
+              {futureTask ? <span aria-label="Scheduled for later" className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border border-border text-ink-500"><CalendarDays className="h-3.5 w-3.5" /></span> : <button
                 type="button"
                 disabled={!occ.canComplete || isPending}
                 onClick={() => openCompleteModal(occ)}
@@ -584,7 +645,7 @@ export function ChoresView({
                 )}
               >
                 <Check className="h-3.5 w-3.5" />
-              </button>
+              </button>}
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-1.5">
                   <span
@@ -705,7 +766,8 @@ export function ChoresView({
             </div>
 
             <div className="flex flex-wrap items-center gap-1.5">
-              {!isDone && occ.canToggleProgress && (
+              {futureTask && <span className="text-[11px] font-medium text-ink-500">Available on {formatDateShortIST(occ.dueDate)}</span>}
+              {!isDone && !futureTask && occ.canToggleProgress && (
                 <Button
                   variant="outline"
                   size="sm"
@@ -726,7 +788,7 @@ export function ChoresView({
                   )}
                 </Button>
               )}
-              {!isDone && occ.canComplete && (
+              {!isDone && !futureTask && occ.canComplete && (
                 <Button
                   size="sm"
                   className="h-7 px-2.5 text-[11px]"
@@ -795,6 +857,7 @@ export function ChoresView({
         }
       />
 
+      {uncertain && !editTarget && !createOpen && !completeTarget && <div role="alert" className="flex flex-wrap items-center gap-2 rounded-xl border border-warning-100 bg-warning-50 p-3 text-xs text-warning-700">A previous change could not be verified. <Button variant="outline" size="sm" onClick={finishUncertain}>Refresh status</Button></div>}
       {feedback && (
         <div
           role={feedback.tone === "error" ? "alert" : "status"}
@@ -948,6 +1011,7 @@ export function ChoresView({
 
         <div className="grid grid-cols-2 items-center gap-2 rounded-2xl border border-border bg-white p-3 sm:flex sm:flex-wrap">
           <Filter className="hidden h-3.5 w-3.5 shrink-0 text-ink-400 sm:block" />
+          <Input type="search" aria-label="Search household tasks" placeholder="Search tasks…" className="col-span-2 h-9 w-full text-xs sm:h-8 sm:w-48" value={searchText} onChange={event => setSearchText(event.target.value)} />
           {tab !== "HISTORY" && (
             <Select
               aria-label="Filter by status"
@@ -993,7 +1057,7 @@ export function ChoresView({
               </option>
             ))}
           </Select>
-          <Input
+          <PickerInput
             type="date"
             aria-label="Filter by due date"
             className="h-9 w-full text-xs sm:h-8 sm:w-40"
@@ -1244,18 +1308,14 @@ export function ChoresView({
                 <Button
                   variant="outline"
                   className="flex-1"
+                  disabled={isPending}
                   onClick={() => setCompleteTarget(null)}
                 >
                   Cancel
                 </Button>
-                <Button type="submit" className="flex-1" disabled={isPending}>
-                  {isPending ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                  ) : logExpenseEnabled ? (
-                    "Complete & Log Expense"
-                  ) : (
-                    "Mark Complete"
-                  )}
+                {uncertain && <Button variant="outline" type="button" onClick={finishUncertain}>Refresh status</Button>}
+                <Button type="submit" className="flex-1" disabled={isPending || uncertain}>
+                  {isPending && <Loader2 className="h-4 w-4 animate-spin" />} {stageLabel(writeStage, logExpenseEnabled ? "Complete & Log Expense" : "Mark Complete")}
                 </Button>
               </div>
             </form>
@@ -1368,7 +1428,7 @@ export function ChoresView({
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <Label htmlFor="task-due">Due Date</Label>
-                  <Input
+                  <PickerInput
                     id="task-due"
                     type="date"
                     value={dueDate}
@@ -1378,7 +1438,7 @@ export function ChoresView({
                 </div>
                 <div>
                   <Label htmlFor="task-time">Due Time (optional, IST)</Label>
-                  <Input
+                  <PickerInput
                     id="task-time"
                     type="time"
                     value={dueTime}
@@ -1506,12 +1566,14 @@ export function ChoresView({
                 <Button
                   variant="outline"
                   className="flex-1"
+                  disabled={isPending}
                   onClick={() => setCreateOpen(false)}
                 >
                   Cancel
                 </Button>
-                <Button type="submit" className="flex-1" disabled={isPending}>
-                  {isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : "Create Task"}
+                {uncertain && <Button variant="outline" type="button" onClick={finishUncertain}>Refresh status</Button>}
+                <Button type="submit" className="flex-1" disabled={isPending || uncertain}>
+                  {isPending && <Loader2 className="h-4 w-4 animate-spin" />} {stageLabel(writeStage, "Create Task")}
                 </Button>
               </div>
             </form>
@@ -1739,8 +1801,9 @@ export function ChoresView({
                 >
                   Cancel
                 </Button>
-                <Button type="submit" className="flex-1" disabled={isPending}>
-                  {isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : "Save Changes"}
+                {uncertain && <Button variant="outline" type="button" onClick={finishUncertain}>Refresh status</Button>}
+                <Button type="submit" className="flex-1" disabled={isPending || uncertain}>
+                  {isPending && <Loader2 className="h-4 w-4 animate-spin" />} {stageLabel(writeStage, "Save Changes")}
                 </Button>
               </div>
             </form>
