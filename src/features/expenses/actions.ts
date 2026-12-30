@@ -2,13 +2,14 @@
 
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
-import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNull, or, sql } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
 import { getVerifiedSessionForAction } from "@/lib/dal/auth";
 import { requireRoomMember } from "@/lib/dal/rooms";
 import { isAuthConfigured } from "@/lib/env";
 import { formatINR } from "@/lib/money";
 import { expenseIdForRequest, sameExpenseRequest } from "@/lib/expenses/idempotency";
+import { canRestoreExpense } from "@/lib/expenses/restore-policy";
 import {
   computeEqualSplits,
   computeExactSplits,
@@ -587,7 +588,7 @@ export async function deleteExpenseAction(
               type: "EXPENSE" as const,
               title: `Expense deleted: ${existing.title}`,
               body: `${session.user.name} removed ${formatINR(existing.amountPaise)} from ${auth.roomName}. Balances were recalculated.`,
-              dedupeKey: buildExpenseDedupeKey("deleted", existing.id, uid),
+              dedupeKey: buildExpenseDedupeKey("deleted", existing.id, uid, now.getTime()),
               createdAt: now,
             }))
           );
@@ -606,6 +607,53 @@ export async function deleteExpenseAction(
   } catch {
     return { ok: false, message: "Could not delete expense. Please try again." };
   }
+}
+
+/** Undo a recent ordinary expense deletion without touching paid bills or settlement history. */
+export async function restoreExpenseAction(roomId: string, expenseId: string): Promise<ExpenseActionResult> {
+  if(!isAuthConfigured())return {ok:false,message:"Database is not configured."};
+  const session=await getVerifiedSessionForAction();
+  if(!session)return {ok:false,message:"Please sign in again."};
+  const parsed=deleteExpenseSchema.safeParse({roomId,expenseId});
+  if(!parsed.success)return {ok:false,message:"Invalid undo request."};
+  const auth=await requireRoomMember(session.user.id,parsed.data.roomId);
+  if(!auth)return {ok:false,message:"You are not a member of this room."};
+  try{
+    const now=new Date();
+    const db=getDb();
+    const outcome=await db.transaction(async tx=>{
+      // Coordinate with settlement submissions/decisions; the original ledger is never rewritten.
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`settlement:${roomId}`}, 0))`);
+      const [existing]=await tx.select().from(schema.expenses).where(and(eq(schema.expenses.id,expenseId),eq(schema.expenses.roomId,roomId))).limit(1).for("update");
+      if(!existing)return {error:"Expense not found."};
+      if(!existing.deletedAt)return {error:"This expense is already active."};
+      const deletedAt=existing.deletedAt;
+      const [lastDelete]=await tx.select({actor:schema.activityLogs.actorUserId}).from(schema.activityLogs)
+        .where(and(eq(schema.activityLogs.roomId,roomId),eq(schema.activityLogs.entityType,"EXPENSE"),eq(schema.activityLogs.entityId,expenseId),eq(schema.activityLogs.action,"EXPENSE_DELETED")))
+        .orderBy(desc(schema.activityLogs.createdAt)).limit(1);
+      const authorized=auth.role==="OWNER"||auth.role==="ADMIN"||lastDelete?.actor===session.user.id;
+      if(!authorized)return {error:"Only the person who deleted this expense or a room admin can undo it."};
+      const [linkedBills,participants,settlementChanges]=await Promise.all([
+        tx.select({id:schema.billCycles.id}).from(schema.billCycles).where(eq(schema.billCycles.linkedExpenseId,expenseId)).limit(1),
+        tx.select({userId:schema.expenseSplits.userId}).from(schema.expenseSplits).where(eq(schema.expenseSplits.expenseId,expenseId)),
+        tx.select({id:schema.settlements.id}).from(schema.settlements).where(and(eq(schema.settlements.roomId,roomId),
+          inArray(schema.settlements.status,["PENDING_CONFIRMATION","CONFIRMED"]),gte(schema.settlements.updatedAt,deletedAt))).limit(1),
+      ]);
+      const involved=[...new Set([session.user.id,existing.paidByUserId,...participants.map(p=>p.userId)])];
+      const currentMembers=await tx.select({id:schema.roomMembers.userId}).from(schema.roomMembers).where(and(eq(schema.roomMembers.roomId,roomId),inArray(schema.roomMembers.userId,involved)));
+      const decision=canRestoreExpense({deletedAt,now,linkedBill:linkedBills.length>0,membershipIntact:currentMembers.length===involved.length,settlementChanged:settlementChanges.length>0,authorized});
+      if(!decision.ok)return {error:decision.message};
+      const changed=await tx.update(schema.expenses).set({deletedAt:null,updatedAt:now}).where(and(eq(schema.expenses.id,expenseId),eq(schema.expenses.roomId,roomId),eq(schema.expenses.deletedAt,deletedAt))).returning({id:schema.expenses.id});
+      if(changed.length!==1)return {error:"Expense changed. Refresh and review its history."};
+      await tx.insert(schema.activityLogs).values({id:randomUUID(),roomId,actorUserId:session.user.id,entityType:"EXPENSE",entityId:expenseId,action:"EXPENSE_RESTORED",summary:`${session.user.name} restored "${existing.title}" (${formatINR(existing.amountPaise)}).`,createdAt:now});
+      const targets=await filterUsersByNotificationPref(tx,involved.filter(id=>id!==session.user.id),"expenseAlerts");
+      if(targets.length)await tx.insert(schema.notifications).values(targets.map(id=>({id:randomUUID(),userId:id,type:"EXPENSE" as const,title:`Expense restored: ${existing.title}`,body:"A recently deleted expense was restored. Room balances were recalculated.",dedupeKey:buildExpenseDedupeKey("updated",expenseId,id,now.getTime()),createdAt:now})));
+      return {ok:true};
+    });
+    if("error" in outcome)return {ok:false,message:outcome.error??"Could not undo."};
+    revalidateExpenseViews(roomId,expenseId);
+    return {ok:true,message:"Expense restored. Balances recalculated."};
+  }catch{return {ok:false,message:"Could not restore expense. Review the expense history and try again."};}
 }
 
 /**

@@ -9,7 +9,7 @@ import { isAuthConfigured } from "@/lib/env";
 
 export const dynamic = "force-dynamic";
 
-export default async function ExpensesPage({ searchParams }: { searchParams: Promise<{ add?: string }> }) {
+export default async function ExpensesPage({ searchParams }: { searchParams: Promise<{ add?: string; undo?: string }> }) {
   const params = await searchParams;
   const authConfigured = isAuthConfigured();
 
@@ -37,6 +37,7 @@ export default async function ExpensesPage({ searchParams }: { searchParams: Pro
       members={members}
       authConfigured={authConfigured}
       initialAddOpen={params.add === "1"}
+      undoExpenseId={typeof params.undo === "string" && params.undo.length <= 100 ? params.undo : null}
     />
   );
 }

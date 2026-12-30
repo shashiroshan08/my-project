@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Filter, Home, Plus, ReceiptIndianRupee, Scale, Search } from "lucide-react";
@@ -13,6 +13,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ExpenseFormModal } from "@/features/expenses/components/expense-form-modal";
+import { restoreExpenseAction } from "@/features/expenses/actions";
 import type {
   ExpenseListItemDTO,
   ExpenseMemberOptionDTO,
@@ -32,6 +33,7 @@ interface ExpensesViewProps {
   members: ExpenseMemberOptionDTO[];
   authConfigured: boolean;
   initialAddOpen?: boolean;
+  undoExpenseId?: string | null;
 }
 
 function formatDateIST(iso: string): string {
@@ -52,6 +54,7 @@ export function ExpensesView({
   members,
   authConfigured,
   initialAddOpen = false,
+  undoExpenseId = null,
 }: ExpensesViewProps) {
   const router = useRouter();
   const [query, setQuery] = useState("");
@@ -60,6 +63,16 @@ export function ExpensesView({
   const [splitFilter, setSplitFilter] = useState("ALL");
   const [monthFilter, setMonthFilter] = useState("");
   const [addOpen, setAddOpen] = useState(initialAddOpen);
+  const [undoBusy,setUndoBusy]=useState(false);
+  const undoLock=useRef(false);
+  const [undoMessage,setUndoMessage]=useState<{text:string;ok:boolean}|null>(null);
+  const undo=async()=>{
+    if(!roomId||!undoExpenseId||undoLock.current)return;
+    undoLock.current=true;setUndoBusy(true);setUndoMessage(null);
+    try{const res=await restoreExpenseAction(roomId,undoExpenseId);setUndoMessage({text:res.message,ok:res.ok});if(res.ok){router.replace("/expenses",{scroll:false});router.refresh();}}
+    catch{setUndoMessage({text:"Could not undo. Review expense history and try again.",ok:false});}
+    finally{undoLock.current=false;setUndoBusy(false);}
+  };
 
   const filteredExpenses = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -136,6 +149,14 @@ export function ExpensesView({
         }
       />
 
+      {undoExpenseId && !undoMessage?.ok ? (
+        <Card className="border-accent-border bg-surface-muted">
+          <CardContent className="flex flex-col gap-2 p-4 sm:flex-row sm:items-center sm:justify-between">
+            <div><p className="text-sm font-semibold">Expense deleted</p><p className="text-xs text-ink-500">Undo within 15 minutes if no membership or settlement has changed.</p>{undoMessage?<p role="alert" className="text-xs text-danger-600">{undoMessage.text}</p>:null}</div>
+            <div className="flex gap-2"><Button disabled={undoBusy} onClick={()=>void undo()}>{undoBusy?"Restoring...":"Undo delete"}</Button><Button variant="ghost" disabled={undoBusy} onClick={()=>router.replace("/expenses",{scroll:false})}>Dismiss</Button></div>
+          </CardContent>
+        </Card>
+      ):undoMessage?.ok?<p role="status" className="text-sm text-success-700">{undoMessage.text}</p>:null}
       {/* Filters */}
       <Card>
         <CardContent className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-12">

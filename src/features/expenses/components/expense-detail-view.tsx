@@ -60,7 +60,7 @@ export function ExpenseDetailView({ expense }: { expense: ExpenseDetailDTO }) {
         setDeleteOpen(false);
         return;
       }
-      router.push("/expenses");
+      router.push(expense.linkedBill ? "/expenses" : `/expenses?undo=${encodeURIComponent(expense.id)}`);
     });
   };
 
