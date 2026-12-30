@@ -305,6 +305,8 @@ export function ExpensesView({
                           {meta.label}
                         </span>
                         <Badge variant="muted">{expense.splitType}</Badge>
+                        {expense.hasReceipt && <Badge variant="muted">Receipt</Badge>}
+                        {expense.hasOpenConcern && <Badge variant="warning">Concern open</Badge>}
                       </div>
                       <p className="mt-0.5 text-xs text-ink-500">
                         Paid by <span className="font-semibold text-ink-700">{expense.paidByName}</span> ·{" "}

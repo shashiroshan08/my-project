@@ -19,6 +19,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { ExpenseSupport } from "./expense-support";
 import { ExpenseFormModal } from "@/features/expenses/components/expense-form-modal";
 import { deleteExpenseAction } from "@/features/expenses/actions";
 import { useDialogAccessibility } from "@/lib/hooks/use-dialog-accessibility";
@@ -113,6 +114,8 @@ export function ExpenseDetailView({ expense }: { expense: ExpenseDetailDTO }) {
           {error}
         </div>
       )}
+
+      <ExpenseSupport key={expense.id+":"+expense.members.find(m=>m.isCurrentUser)?.userId} expense={expense} />
 
       <div className="grid gap-6 lg:grid-cols-12">
         <Card className="border-accent-border bg-surface text-ink-900 lg:col-span-5">

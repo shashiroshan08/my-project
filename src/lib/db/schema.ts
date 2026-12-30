@@ -705,3 +705,24 @@ export const meterReadings = pgTable("meter_readings", {
   actorUserId: text("actor_user_id").references(()=>user.id,{onDelete:"set null"}),
   createdAt: timestamp("created_at",{withTimezone:true}).notNull().defaultNow(),
 },t=>[index("meter_room_date_idx").on(t.roomId,t.readingDate,t.createdAt)]);
+
+// Private proof photos and a separate audit trail for expense concerns.
+export const expenseReceipts = pgTable("expense_receipts",{
+  expenseId:text("expense_id").primaryKey().references(()=>expenses.id,{onDelete:"cascade"}),
+  uploaderUserId:text("uploader_user_id").references(()=>user.id,{onDelete:"set null"}),
+  jpegBase64:text("jpeg_base64").notNull(),
+  byteLength:integer("byte_length").notNull(),
+  createdAt:timestamp("created_at",{withTimezone:true}).notNull().defaultNow(),
+  updatedAt:timestamp("updated_at",{withTimezone:true}).notNull().defaultNow(),
+});
+export const expenseDisputes = pgTable("expense_disputes",{
+  id:text("id").primaryKey(),
+  expenseId:text("expense_id").notNull().references(()=>expenses.id,{onDelete:"cascade"}),
+  reporterUserId:text("reporter_user_id").references(()=>user.id,{onDelete:"set null"}),
+  reason:text("reason").notNull(),
+  status:text("status").notNull().$type<"OPEN"|"RESOLVED">().default("OPEN"),
+  resolvedByUserId:text("resolved_by_user_id").references(()=>user.id,{onDelete:"set null"}),
+  resolution:text("resolution"),
+  createdAt:timestamp("created_at",{withTimezone:true}).notNull().defaultNow(),
+  resolvedAt:timestamp("resolved_at",{withTimezone:true}),
+}, t=>[index("expense_disputes_expense_idx").on(t.expenseId,t.createdAt)]);

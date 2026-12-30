@@ -1,6 +1,6 @@
 import "server-only";
 import { cache } from "react";
-import { and, desc, eq, inArray, isNull } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
 import { getCurrentSession } from "@/lib/dal/auth";
 import { requireRoomMember } from "@/lib/dal/rooms";
@@ -43,6 +43,8 @@ export interface ExpenseListItemDTO {
   incurredAt: string;
   note: string;
   canModify: boolean;
+  hasReceipt?: boolean;
+  hasOpenConcern?: boolean;
 }
 
 export interface ExpenseSplitDetailDTO {
@@ -202,6 +204,8 @@ export const getRoomExpensesDTO = cache(
         createdByUserId: schema.expenses.createdByUserId,
         incurredAt: schema.expenses.incurredAt,
         note: schema.expenses.note,
+        hasReceipt: sql<boolean>`exists(select 1 from ${schema.expenseReceipts} where ${schema.expenseReceipts.expenseId} = ${schema.expenses.id})`,
+        hasOpenConcern: sql<boolean>`exists(select 1 from ${schema.expenseDisputes} where ${schema.expenseDisputes.expenseId} = ${schema.expenses.id} and ${schema.expenseDisputes.status} = 'OPEN')`,
       })
       .from(schema.expenses)
       .innerJoin(schema.user, eq(schema.user.id, schema.expenses.paidByUserId))
@@ -263,6 +267,8 @@ export const getRoomExpensesDTO = cache(
         mySharePaise: splitInfo.mySharePaise,
         incurredAt: row.incurredAt.toISOString(),
         note: row.note ?? "",
+        hasReceipt: row.hasReceipt,
+        hasOpenConcern: row.hasOpenConcern,
         canModify,
       };
     });
