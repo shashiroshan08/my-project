@@ -19,6 +19,23 @@ export class EmailDeliveryUnavailableError extends Error {
 }
 
 const DEFAULT_EMAIL_ENDPOINT = "https://api.resend.com/emails";
+const BREVO_EMAIL_ENDPOINT = "https://api.brevo.com/v3/smtp/email";
+
+function providerName(): "resend" | "brevo" | null {
+  const value = process.env.EMAIL_PROVIDER?.trim().toLowerCase() || "resend";
+  return value === "resend" || value === "brevo" ? value : null;
+}
+
+function getBrevoConfig() {
+  const apiKey = process.env.BREVO_API_KEY?.trim() ?? "";
+  const from = process.env.BREVO_FROM_EMAIL?.trim() ?? "";
+  return { apiKey, from };
+}
+
+function isBrevoConfigured(): boolean {
+  const { apiKey, from } = getBrevoConfig();
+  return Boolean(apiKey && /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(from));
+}
 
 function getEmailConfig() {
   const apiKey = process.env.EMAIL_API_KEY?.trim() ?? "";
@@ -28,6 +45,8 @@ function getEmailConfig() {
 }
 
 export function isEmailDeliveryConfigured(): boolean {
+  if (providerName() === "brevo") return isBrevoConfigured();
+  if (providerName() !== "resend") return false;
   const { apiKey, from, endpoint } = getEmailConfig();
   return Boolean(
     apiKey.length > 0 &&
@@ -37,13 +56,12 @@ export function isEmailDeliveryConfigured(): boolean {
 }
 
 /**
- * Email verification is disabled in local development and only enforced in production
- * once email delivery is both configured AND explicitly marked verified via env flag.
+ * Email verification is only enabled in hosted builds by an explicit flag.
+ * Once enabled, a missing provider configuration must not silently allow unverified login.
  */
 export function shouldEnforceEmailVerification(): boolean {
   return (
     process.env.NODE_ENV === "production" &&
-    isEmailDeliveryConfigured() &&
     process.env.EMAIL_VERIFICATION_ENFORCED === "true"
   );
 }
@@ -94,6 +112,41 @@ class RemoteHttpEmailAdapter implements EmailProvider {
   }
 }
 
+class BrevoEmailAdapter implements EmailProvider {
+  constructor(private readonly apiKey: string, private readonly from: string) {}
+
+  async send(input: SendEmailInput) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 8000);
+    try {
+      // Pin the provider endpoint. Never forward the API key or verification token on a redirect.
+      const response = await fetch(BREVO_EMAIL_ENDPOINT, {
+        method: "POST",
+        signal: controller.signal,
+        redirect: "error",
+        headers: { "Content-Type": "application/json", "api-key": this.apiKey },
+        body: JSON.stringify({
+          sender: { email: this.from, name: "RoomieFlow" },
+          to: [{ email: input.to }],
+          subject: input.subject,
+          htmlContent: input.html,
+          textContent: input.text,
+        }),
+      });
+      if (!response.ok) {
+        throw new EmailDeliveryUnavailableError("Could not send email right now. Please try again later.");
+      }
+      // A successful response means Brevo accepted the message, not that the inbox received it.
+      return { delivered: true, mode: "remote" as const };
+    } catch (error) {
+      if (error instanceof EmailDeliveryUnavailableError) throw error;
+      throw new EmailDeliveryUnavailableError("Could not reach the email delivery service. Please try again later.");
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+}
+
 class DevSinkEmailAdapter implements EmailProvider {
   async send(input: SendEmailInput) {
     // In production without email credentials, refuse to silently pretend delivery succeeded.
@@ -118,6 +171,12 @@ class DevSinkEmailAdapter implements EmailProvider {
  * Credentials remain strictly server-side and provider names are never exposed to the UI.
  */
 export function getEmailProvider(): EmailProvider {
+  if (providerName() === "brevo") {
+    const { apiKey, from } = getBrevoConfig();
+    if (isBrevoConfigured()) return new BrevoEmailAdapter(apiKey, from);
+    return new DevSinkEmailAdapter();
+  }
+  if (providerName() !== "resend") return new DevSinkEmailAdapter();
   const { apiKey, from, endpoint } = getEmailConfig();
   if (apiKey && from && /^https:\/\//i.test(endpoint)) {
     return new RemoteHttpEmailAdapter(endpoint, apiKey, from);

@@ -348,6 +348,29 @@ export function VerifyEmailStatus({
   errorCode?: string;
 }) {
   const isError = Boolean(errorCode) && !verified;
+  const [email, setEmail] = useState("");
+  const [sending, setSending] = useState(false);
+  const [feedback, setFeedback] = useState<string | null>(null);
+
+  async function resend(event: React.FormEvent) {
+    event.preventDefault();
+    if (sending) return;
+    setFeedback(null);
+    setSending(true);
+    try {
+      const { error } = await authClient.sendVerificationEmail({
+        email: email.trim().toLowerCase(),
+        callbackURL: "/verify-email?verified=1",
+      });
+      setFeedback(error
+        ? "Could not request a link right now. Please wait and try again."
+        : "If verification is needed, a new link will be sent. Check your inbox and spam folder.");
+    } catch {
+      setFeedback("Could not request a link right now. Please try again.");
+    } finally {
+      setSending(false);
+    }
+  }
 
   return (
     <Card className="shadow-[var(--shadow-elevated)]">
@@ -380,12 +403,24 @@ export function VerifyEmailStatus({
           </h2>
           <p className="mt-2 text-sm leading-relaxed text-ink-500">
             {isError
-              ? "This verification link has expired or was already used. Sign in and request a fresh link from the dashboard banner or Settings."
+              ? "This verification link may have expired or is invalid. Request a fresh link below."
               : verified
                 ? "Thanks for verifying your email address. Your RoomieFlow account is ready to go."
-                : "We sent a verification link to your email address. Open it within 1 hour to confirm your account."}
+                : "If a verification link is needed, check your inbox and spam folder. Open it within 1 hour to confirm your account."}
           </p>
         </div>
+
+        {!verified && (
+          <form onSubmit={resend} className="space-y-2 text-left">
+            <Label htmlFor="verify-resend-email">Email address</Label>
+            <Input id="verify-resend-email" type="email" autoComplete="email" required
+              value={email} onChange={(event) => setEmail(event.target.value)} disabled={sending} />
+            <Button type="submit" variant="outline" className="w-full" disabled={sending || !email.trim()}>
+              {sending ? "Requesting link..." : "Resend verification link"}
+            </Button>
+            {feedback && <p role="status" className="text-xs text-ink-600">{feedback}</p>}
+          </form>
+        )}
 
         <Link
           href={verified ? "/dashboard" : "/login"}

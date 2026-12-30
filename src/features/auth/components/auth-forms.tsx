@@ -27,7 +27,7 @@ function mapOAuthErrorMessage(code?: string): string | null {
     case "access_denied":
       return "Sign-in was cancelled. Please try again when ready.";
     case "account_not_linked":
-      return "An account already exists with this email. Sign in with your password first to link it.";
+      return "An account already exists with this email. Verify your email and sign in with your password first to link it.";
     case "email_not_verified":
       return "Your email address must be verified before signing in.";
     default:
@@ -158,6 +158,10 @@ export function LoginForm({
       });
 
       if (error) {
+        if (error.code === "EMAIL_NOT_VERIFIED") {
+          router.push("/verify-email");
+          return;
+        }
         setFormError(extractErrorMessage(error, "Invalid email or password."));
         return;
       }
@@ -365,10 +369,11 @@ export function SignupForm({
 
     setSubmitting(true);
     try {
-      const { error } = await authClient.signUp.email({
+      const { data, error } = await authClient.signUp.email({
         name: parsed.data.name,
         email: parsed.data.email,
         password: parsed.data.password,
+        callbackURL: "/verify-email?verified=1",
       });
 
       if (error) {
@@ -378,6 +383,11 @@ export function SignupForm({
         return;
       }
 
+      // Better Auth deliberately returns no session token until email ownership is verified.
+      if (!data?.token) {
+        router.push("/verify-email");
+        return;
+      }
       router.push(target);
       router.refresh();
     } catch {

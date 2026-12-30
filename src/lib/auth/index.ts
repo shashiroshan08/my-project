@@ -82,6 +82,7 @@ function createAuthInstance() {
   const db = getDb();
   const isProduction = process.env.NODE_ENV === "production";
   const googleEnabled = isGoogleOAuthConfigured();
+  const enforceEmailVerification = shouldEnforceEmailVerification();
 
   return betterAuth({
     appName: "RoomieFlow",
@@ -109,6 +110,7 @@ function createAuthInstance() {
               clientId: process.env.GOOGLE_CLIENT_ID!.trim(),
               clientSecret: process.env.GOOGLE_CLIENT_SECRET!.trim(),
               prompt: "select_account" as const,
+              requireEmailVerification: enforceEmailVerification,
             },
           },
         }
@@ -117,9 +119,10 @@ function createAuthInstance() {
       accountLinking: {
         enabled: ACCOUNT_LINKING_POLICY.enabled,
         // Keep trustedProviders empty so Better Auth enforces provider `emailVerified === true`
-        // while allowing linking to existing local accounts created before email delivery was active.
+        // During mandatory verification, local email must be verified too (prevents
+        // an unverified credential account from becoming active through Google linking).
         trustedProviders: ACCOUNT_LINKING_POLICY.trustedProviders,
-        requireLocalEmailVerified: ACCOUNT_LINKING_POLICY.requireLocalEmailVerified,
+        requireLocalEmailVerified: enforceEmailVerification || ACCOUNT_LINKING_POLICY.requireLocalEmailVerified,
         allowDifferentEmails: ACCOUNT_LINKING_POLICY.allowDifferentEmails,
       },
     },
@@ -167,7 +170,7 @@ function createAuthInstance() {
       minPasswordLength: 8,
       maxPasswordLength: 128,
       autoSignIn: true,
-      requireEmailVerification: shouldEnforceEmailVerification(),
+      requireEmailVerification: enforceEmailVerification,
       resetPasswordTokenExpiresIn: 1800, // 30 minutes
       revokeSessionsOnPasswordReset: true,
       async sendResetPassword({ user: targetUser, url }) {
@@ -182,6 +185,7 @@ function createAuthInstance() {
     },
     emailVerification: {
       sendOnSignUp: true,
+      sendOnSignIn: enforceEmailVerification,
       autoSignInAfterVerification: true,
       expiresIn: 3600, // 1 hour
       async sendVerificationEmail({ user: targetUser, url }) {
