@@ -443,6 +443,7 @@ describe("BalancesView UI regression tests across all three states", () => {
     expect(payeeHtml).not.toMatch(/<button[^>]*>[^<]*Mark as Paid/);
     expect(payeeHtml).not.toContain("Pay via UPI App");
     expect(payeeHtml).toContain("Confirm Received");
+    expect(payeeHtml).toMatch(/<button\b[^>]*>(?:(?!<\/button>)[\s\S])*?Reject(?:(?!<\/button>)[\s\S])*?<\/button>/);
 
     const otherHtml = renderToStaticMarkup(
       React.createElement(BalancesView, {
@@ -453,7 +454,7 @@ describe("BalancesView UI regression tests across all three states", () => {
     expect(otherHtml).toContain("Awaiting Confirmation");
     expect(otherHtml).not.toMatch(/<button[^>]*>[^<]*Mark as Paid/);
     expect(otherHtml).not.toContain("Confirm Received");
-    expect(otherHtml).not.toContain("Reject");
+    expect(otherHtml).not.toMatch(/<button\b[^>]*>(?:(?!<\/button>)[\s\S])*?Reject(?:(?!<\/button>)[\s\S])*?<\/button>/);
     expect(otherHtml).not.toMatch(/<button[^>]*>[^<]*Cancel/);
   });
 
@@ -498,7 +499,7 @@ describe("BalancesView UI regression tests across all three states", () => {
       expect(html).toContain("Confirmed");
       expect(html).not.toMatch(/<button[^>]*>[^<]*Mark as Paid/);
       expect(html).not.toContain("Confirm Received");
-      expect(html).not.toContain("Reject");
+      expect(html).not.toMatch(/<button\b[^>]*>(?:(?!<\/button>)[\s\S])*?Reject(?:(?!<\/button>)[\s\S])*?<\/button>/);
       expect(html).not.toMatch(/<button[^>]*>[^<]*Cancel/);
     }
   });

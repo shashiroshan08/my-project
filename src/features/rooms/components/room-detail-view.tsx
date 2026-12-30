@@ -77,6 +77,9 @@ export function RoomDetailView({ room }: { room: RoomDetailDTO }) {
   const [isPending, startTransition] = useTransition();
 
   // Edit room modal state
+  const [activitySearch,setActivitySearch]=useState("");
+  const activityTerm=activitySearch.trim().toLowerCase();
+  const filteredActivity=room.activity.filter(entry=>!activityTerm||[entry.summary,entry.actorName,entry.action].join(" ").toLowerCase().includes(activityTerm));
   const [editOpen, setEditOpen] = useState(false);
   const [editName, setEditName] = useState(room.name);
   const [editType, setEditType] = useState<RoomTypeValue>(room.type);
@@ -712,14 +715,15 @@ export function RoomDetailView({ room }: { room: RoomDetailDTO }) {
               <Clock className="h-4 w-4 text-royal-700" />
               Recent Activity
             </CardTitle>
-            <CardDescription>Audit log for membership, invites, and room updates</CardDescription>
+            <CardDescription>Latest 25 events, including expense, bill, task, settlement and room updates.</CardDescription>
           </div>
         </CardHeader>
         <CardContent className="space-y-2">
-          {room.activity.length === 0 ? (
-            <p className="text-xs text-ink-500">No activity recorded yet.</p>
+          <Input type="search" aria-label="Search activity" placeholder="Search action, member or detail..." value={activitySearch} onChange={e=>setActivitySearch(e.target.value)} />
+          {filteredActivity.length === 0 ? (
+            <p className="text-xs text-ink-500">{room.activity.length?"No matching activity.":"No activity recorded yet."}</p>
           ) : (
-            room.activity.map((entry) => (
+            filteredActivity.map((entry) => (
               <div
                 key={entry.id}
                 className="flex flex-col gap-1 rounded-xl border border-border/70 bg-surface-muted/40 px-3.5 py-2.5 sm:flex-row sm:items-center sm:justify-between"

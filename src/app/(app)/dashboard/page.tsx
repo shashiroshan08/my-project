@@ -209,16 +209,16 @@ export default async function DashboardPage() {
                 {formatINR(spentThisMonthPaise)}
               </p>
               {activeRoom.monthlyBudgetPaise > 0 ? (
-                <div className="mt-2.5 flex items-center gap-2">
-                  <ProgressBar
-                    value={spentThisMonthPaise}
-                    max={activeRoom.monthlyBudgetPaise}
-                    label="Monthly shared spending budget progress"
-                    className="h-1.5"
-                  />
-                  <span className="shrink-0 text-[11px] font-bold text-royal-700 tabular-nums">
-                    {budgetPct}%
-                  </span>
+                <div className="mt-2.5 space-y-2">
+                  <div className="flex items-center gap-2">
+                    <ProgressBar value={spentThisMonthPaise} max={activeRoom.monthlyBudgetPaise}
+                      label="Monthly shared spending budget progress" className="h-1.5" />
+                    <span className="shrink-0 text-[11px] font-bold text-royal-700 tabular-nums">{budgetPct}%</span>
+                  </div>
+                  <p className="text-xs font-semibold text-ink-600 tabular-nums">
+                    {formatINR(Math.abs(activeRoom.monthlyBudgetPaise-spentThisMonthPaise))}
+                    {spentThisMonthPaise<=activeRoom.monthlyBudgetPaise?" budget left":" over budget"}
+                  </p>
                 </div>
               ) : (
                 <p className="mt-1.5 text-xs text-ink-500">

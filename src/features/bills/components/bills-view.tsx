@@ -80,6 +80,7 @@ export function BillsView({
   highlightCycleId = null,
 }: BillsViewProps) {
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("ALL");
+  const [billSearch, setBillSearch] = useState("");
   const [feedback, setFeedback] = useState<{
     tone: "success" | "error";
     text: string;
@@ -477,10 +478,9 @@ export function BillsView({
   const maxMonth = shiftBillingMonth(currentMonth, BILL_LOOKAHEAD_MONTHS);
   const selectableMonths = Array.from({ length: 25 + BILL_LOOKAHEAD_MONTHS }, (_, index) => shiftBillingMonth(currentMonth, index - 24));
   if (!selectableMonths.includes(bills.billingMonth)) selectableMonths.unshift(bills.billingMonth);
-  const filtered =
-    statusFilter === "ALL"
-      ? bills.cycles
-      : bills.cycles.filter((c) => c.status === statusFilter);
+  const billTerm=billSearch.trim().toLowerCase();
+  const filtered=bills.cycles.filter(c => (statusFilter==="ALL" || c.status===statusFilter) &&
+    (!billTerm || [c.title,c.provider,c.paidByName??"",EXPENSE_CATEGORY_META[c.category].label,c.dueDate].join(" ").toLowerCase().includes(billTerm)));
   const pctCleared =
     bills.totalAmountPaise > 0
       ? Math.round((bills.paidAmountPaise / bills.totalAmountPaise) * 100)
@@ -597,6 +597,7 @@ export function BillsView({
       </Card>
 
       {/* Filters */}
+      <Input type="search" aria-label="Search bills" placeholder="Search rent, utility, provider or payer..." value={billSearch} onChange={e=>setBillSearch(e.target.value)} />
       <div className="flex flex-wrap gap-2">
         {(["ALL", "OVERDUE", "DUE_TODAY", "DUE_SOON", "UPCOMING", "PAID"] as const).map((status) => (
           <button
@@ -662,9 +663,9 @@ export function BillsView({
         <EmptyState
           icon={CalendarClock}
           title="No bills match this filter"
-          description="Switch back to All to view every bill cycle for this month."
+          description="Clear the search or switch back to All to see every bill cycle for this month."
           action={
-            <Button variant="outline" size="sm" onClick={() => setStatusFilter("ALL")}>
+            <Button variant="outline" size="sm" onClick={() => {setStatusFilter("ALL");setBillSearch("");}}>
               Show All Bills
             </Button>
           }
