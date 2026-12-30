@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import { AlertCircle, Check, IndianRupee, Loader2, Percent, X } from "lucide-react";
 import { useDialogAccessibility } from "@/lib/hooks/use-dialog-accessibility";
 import { Button } from "@/components/ui/button";
@@ -130,6 +130,8 @@ function ExpenseFormModalInner({
   const [formError, setFormError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [isPending, startTransition] = useTransition();
+  const submitLock = useRef(false);
+  const requestKey = useRef<string | null>(null);
   const dialogRef = useDialogAccessibility<HTMLDivElement>({
     open,
     onClose,
@@ -159,11 +161,18 @@ function ExpenseFormModalInner({
 
   const handleSubmit = (event: React.FormEvent) => {
     event.preventDefault();
+    if (submitLock.current) return;
     setFormError(null);
     setFieldErrors({});
 
+    if (!isEditing && !requestKey.current) {
+      requestKey.current = typeof window.crypto.randomUUID === "function"
+        ? window.crypto.randomUUID()
+        : Array.from(window.crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, "0")).join("");
+    }
     const payload = {
       roomId,
+      requestKey: isEditing ? undefined : requestKey.current ?? undefined,
       title,
       category,
       amountRupees: amount,
@@ -188,24 +197,31 @@ function ExpenseFormModalInner({
           : undefined,
     };
 
+    submitLock.current = true;
     startTransition(async () => {
-      const result = isEditing && initialExpense
-        ? await updateExpenseAction({ ...payload, expenseId: initialExpense.id })
-        : await createExpenseAction(payload);
+      try {
+        const result = isEditing && initialExpense
+          ? await updateExpenseAction({ ...payload, expenseId: initialExpense.id })
+          : await createExpenseAction(payload);
 
-      if (!result.ok) {
-        setFieldErrors(result.fieldErrors ?? {});
-        setFormError(result.message);
-        return;
-      }
+        if (!result.ok) {
+          setFieldErrors(result.fieldErrors ?? {});
+          setFormError(result.message);
+          return;
+        }
 
-      if (!isEditing) {
-        saveExpensePreset(preferenceKey, { category, splitType });
-        setTitle("");
-        setAmount("");
-        setNote("");
+        if (!isEditing) {
+          saveExpensePreset(preferenceKey, { category, splitType });
+          setTitle("");
+          setAmount("");
+          setNote("");
+        }
+        onClose();
+      } catch {
+        setFormError("Could not confirm the save. Retry this same expense or review your expense history before creating another.");
+      } finally {
+        submitLock.current = false;
       }
-      onClose();
     });
   };
 

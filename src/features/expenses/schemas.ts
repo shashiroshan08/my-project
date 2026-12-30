@@ -18,6 +18,8 @@ const percentageEntrySchema = z.object({
 
 export const expenseInputSchema = z.object({
   roomId: z.string().trim().min(1, "Active room is required").max(100),
+  requestKey: z.string().regex(/^[A-Za-z0-9_-]{20,100}$/, "Invalid expense request key").optional(),
+  expectedCreatorUserId: z.string().trim().min(1).max(100).optional(),
   title: z
     .string()
     .trim()

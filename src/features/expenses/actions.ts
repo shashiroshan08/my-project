@@ -8,6 +8,7 @@ import { getVerifiedSessionForAction } from "@/lib/dal/auth";
 import { requireRoomMember } from "@/lib/dal/rooms";
 import { isAuthConfigured } from "@/lib/env";
 import { formatINR } from "@/lib/money";
+import { expenseIdForRequest, sameExpenseRequest } from "@/lib/expenses/idempotency";
 import {
   computeEqualSplits,
   computeExactSplits,
@@ -133,6 +134,10 @@ export async function createExpenseAction(
   }
 
   const data = parsed.data;
+  // Reject a queued write if the device switched to another account mid-sync.
+  if (data.expectedCreatorUserId && data.expectedCreatorUserId !== session.user.id) {
+    return { ok: false, message: "This expense belongs to a different account. Sign in to the original account before syncing." };
+  }
   const amountPaise = parseRupeesToPaise(data.amountRupees);
   if (amountPaise === null || amountPaise <= 0) {
     return {
@@ -169,7 +174,7 @@ export async function createExpenseAction(
     new Set([data.paidByUserId, ...computed.splits.map((s) => s.userId)])
   );
 
-  const expenseId = randomUUID();
+  const expenseId = data.requestKey ? expenseIdForRequest(session.user.id, data.roomId, data.requestKey) : randomUUID();
   const now = new Date();
   const incurredAt = parseIncurredDate(data.incurredDate);
 
@@ -191,7 +196,7 @@ export async function createExpenseAction(
         return { error: "Selected payer or split participants must belong to this room." };
       }
 
-      await tx.insert(schema.expenses).values({
+      const insertedExpense = await tx.insert(schema.expenses).values({
         id: expenseId,
         roomId: data.roomId,
         paidByUserId: data.paidByUserId,
@@ -204,7 +209,29 @@ export async function createExpenseAction(
         note: data.note || null,
         createdAt: now,
         updatedAt: now,
-      });
+      }).onConflictDoNothing({ target: schema.expenses.id }).returning({ id: schema.expenses.id });
+
+      if (insertedExpense.length === 0) {
+        // The same scoped request key can be safely replayed after a lost response.
+        // Never replay side effects or silently accept a different/edited/deleted expense.
+        if (!data.requestKey) return { error: "Could not confirm expense. Please try again." };
+        const [existing] = await tx.select().from(schema.expenses).where(
+          and(eq(schema.expenses.id, expenseId), eq(schema.expenses.roomId, data.roomId),
+            eq(schema.expenses.createdByUserId, session.user.id))
+        ).limit(1);
+        if (!existing || existing.deletedAt) return { error: "This expense request was already used. Review your expense history." };
+        const existingSplits = await tx.select({
+          userId: schema.expenseSplits.userId,
+          sharePaise: schema.expenseSplits.sharePaise,
+          percentageBps: schema.expenseSplits.percentageBps,
+        }).from(schema.expenseSplits).where(eq(schema.expenseSplits.expenseId, expenseId));
+        const same = sameExpenseRequest({ ...existing, splits: existingSplits }, {
+          title: data.title, category: data.category, amountPaise, paidByUserId: data.paidByUserId,
+          splitType: data.splitType, incurredAt, note: data.note || null, splits: computed.splits,
+        });
+        if (!same) return { error: "This request was already saved with different details. Review expenses before adding another." };
+        return { expenseId };
+      }
 
       await tx.insert(schema.expenseSplits).values(
         computed.splits.map((split) => ({
