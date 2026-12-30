@@ -346,7 +346,8 @@ describe("household task server actions (lifecycle, RBAC, concurrency)", () => {
                           ? membersList
                           : [];
                   return Object.assign(Promise.resolve(rows), {
-                    limit: async (n: number) => rows.slice(0, n),
+                    limit: (n: number) => Object.assign(Promise.resolve(rows.slice(0, n)), { for: async () => rows.slice(0, n) }),
+                    for: async () => rows,
                     orderBy: async () => rows,
                     groupBy: async () => [{ userId: "u1", total: 1 }],
                   });
@@ -416,6 +417,17 @@ describe("household task server actions (lifecycle, RBAC, concurrency)", () => {
     const completed = await completeChoreOccurrenceAction("room-1", "occ-1", "All clean");
     expect(completed.ok).toBe(true);
     expect(state.occurrence.status).toBe("COMPLETED");
+  });
+
+  it("denies lifecycle actions to an owner who is not assigned, while retaining management", async () => {
+    const state = makeTaskDb({ assigneeIds: ["u2"] });
+    mockRequireRoomMember.mockResolvedValue({ roomId: "room-1", roomName: "Test", role: "OWNER" });
+    mockGetVerifiedSession.mockResolvedValue({ user: { id: "u1", name: "Owner" } });
+    expect((await setChoreOccurrenceInProgressAction("room-1","occ-1",true)).ok).toBe(false);
+    expect((await completeChoreOccurrenceAction("room-1","occ-1")).ok).toBe(false);
+    expect(state.occurrence.status).toBe("PENDING");
+    // The existing reassign/reopen integration case covers management rights.
+    expect(decodeTaskMeta(state.occurrence.note, "Cleaning", "u2").inProgress).toBe(false);
   });
 
   it("blocks early start and completion even for an owner; unlocks at midnight IST", async () => {

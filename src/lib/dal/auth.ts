@@ -4,6 +4,8 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getAuth, type AuthSession } from "@/lib/auth";
 import { isAuthConfigured } from "@/lib/env";
+import { hasRequestSession, readRequestSession } from "@/lib/api/request-session";
+import { retrySessionRead } from "@/lib/api/transient-db";
 
 /**
  * Verifies the active session against PostgreSQL (cached per request).
@@ -14,6 +16,7 @@ export const getCurrentSession = cache(async (): Promise<AuthSession | null> => 
     return null;
   }
 
+  if (hasRequestSession()) return getVerifiedSessionForAction();
   const requestHeaders = await headers();
   const session = await getAuth().api.getSession({
     headers: requestHeaders,
@@ -43,13 +46,12 @@ export async function getVerifiedSessionForAction(): Promise<AuthSession | null>
     return null;
   }
 
-  const requestHeaders = await headers();
-  const session = await getAuth().api.getSession({
-    headers: requestHeaders,
-    query: {
-      disableCookieCache: true,
-    },
+  return readRequestSession(async () => {
+    const requestHeaders = await headers();
+    const session = await retrySessionRead(() => getAuth().api.getSession({
+      headers: requestHeaders,
+      query: { disableCookieCache: true },
+    }));
+    return session ?? null;
   });
-
-  return session ?? null;
 }

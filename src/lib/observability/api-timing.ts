@@ -1,3 +1,5 @@
+import { withRequestSession } from "@/lib/api/request-session";
+
 /**
  * Privacy-safe handler measurements, with no new service or paid telemetry.
  * Only static route templates, method, status and elapsed time are recorded.
@@ -14,7 +16,7 @@ export async function observeApiRoute<T extends Response>(
   let status = 500;
   let response: T | undefined;
   try {
-    response = await handler();
+    response = await withRequestSession(handler);
     status = response.status;
     return response;
   } finally {

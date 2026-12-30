@@ -408,7 +408,8 @@ describe("chores to expenses optional atomic logging", () => {
                           ? [{ userId: "u1" }, { userId: "u2" }]
                           : [];
                   return Object.assign(Promise.resolve(rows), {
-                    limit: async (n: number) => rows.slice(0, n),
+                    limit: (n: number) => Object.assign(Promise.resolve(rows.slice(0, n)), { for: async () => rows.slice(0, n) }),
+                    for: async () => rows,
                     orderBy: async () => rows,
                     groupBy: async () => [{ userId: "u1", total: 1 }],
                   });

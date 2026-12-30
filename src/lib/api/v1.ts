@@ -1,5 +1,6 @@
 import "server-only";
 import { NextResponse } from "next/server";
+import { isTransientDbConnection } from "@/lib/api/transient-db";
 import type { AuthSession } from "@/lib/auth";
 import { getVerifiedSessionForAction } from "@/lib/dal/auth";
 import { requireRoomMember } from "@/lib/dal/rooms";
@@ -52,7 +53,15 @@ export async function requireApiSession(): Promise<
     };
   }
 
-  const session = await getVerifiedSessionForAction();
+  let session: AuthSession | null;
+  try {
+    session = await getVerifiedSessionForAction();
+  } catch (error) {
+    if (!isTransientDbConnection(error)) throw error;
+    const response = jsonError("Connection temporarily unavailable. Please try again.", 503, { code: "SESSION_TEMPORARILY_UNAVAILABLE" });
+    response.headers.set("Retry-After", "1");
+    return { response };
+  }
   if (!session) {
     return {
       response: jsonError("Unauthorized", 401),

@@ -5,6 +5,7 @@ import { betterAuth } from "better-auth";
 import { expo } from "@better-auth/expo";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { nextCookies } from "better-auth/next-js";
+import { isTransientDbConnection } from "@/lib/api/transient-db";
 import { getDb, schema } from "@/lib/db";
 import {
   ACCOUNT_LINKING_POLICY,
@@ -86,6 +87,18 @@ function createAuthInstance() {
 
   return betterAuth({
     appName: "RoomieFlow",
+    ...(isProduction ? {
+      logger: {
+        level: "warn" as const,
+        log: (level: string, _message: string, ...args: unknown[]) => {
+          // Better Auth errors may contain SQL parameters/session tokens. Log a
+          // fixed event classification instead of raw messages, args or stacks.
+          const entry = JSON.stringify({ event: "roomieflow.auth", level, transientDb: args.some(isTransientDbConnection) });
+          if (level === "error") console.error(entry);
+          else console.warn(entry);
+        },
+      },
+    } : {}),
     baseURL: env.BETTER_AUTH_URL,
     secret: env.BETTER_AUTH_SECRET,
     trustedOrigins: buildTrustedOrigins({

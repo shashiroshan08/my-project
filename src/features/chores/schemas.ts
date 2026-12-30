@@ -66,6 +66,7 @@ export const updateChoreSchema = z.object({
   choreId: z.string().trim().min(1).max(100),
   title: z.string().trim().min(2).max(80),
   area: z.string().trim().min(1).max(50),
+  category: z.enum(TASK_CATEGORIES).optional(),
   frequency: z.enum(CHORE_FREQUENCIES),
   rotationEnabled: z.boolean(),
   rotationMode: z.enum(CHORE_ROTATION_MODES),

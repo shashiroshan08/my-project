@@ -20,6 +20,7 @@ import {
   type TaskLifecycleStatusValue,
   type TaskPriorityValue,
 } from "@/lib/chores/task-metadata";
+import { isTaskAssignedTo } from "@/lib/chores/assignment-permission";
 import { syncRoomReminders } from "@/lib/reminders/engine";
 
 export interface ChoreAssigneeDTO {
@@ -230,16 +231,10 @@ export const getRoomChoresDTO = cache(
       });
       const isOverdue = lifecycleStatus === "OVERDUE";
 
-      const isAssignedToMe =
-        row.assignedToUserId === session.user.id ||
-        resolvedAssigneeIds.includes(session.user.id);
-      const hasAnyAssignee =
-        assignees.length > 0 || (row.assignedToUserId !== null && activeMemberSet.has(row.assignedToUserId));
-
       const canAct =
         row.status === "PENDING" &&
         isTaskActionDateReached(dueYmd, today) &&
-        (isPrivileged || isAssignedToMe || !hasAnyAssignee);
+        isTaskAssignedTo(session.user.id, row.assignedToUserId, resolvedAssigneeIds);
 
       const primaryDisplay =
         assignees.length > 0

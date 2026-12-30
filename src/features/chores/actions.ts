@@ -23,6 +23,7 @@ import {
   isTaskActionDateReached,
   TASK_CATEGORY_META,
 } from "@/lib/chores/task-metadata";
+import { isTaskAssignedTo } from "@/lib/chores/assignment-permission";
 import { computeEqualSplits, parseRupeesToPaise } from "@/lib/expenses/calc";
 import { MAX_EXPENSE_RUPEES } from "@/features/expenses/schemas";
 import { formatINR } from "@/lib/money";
@@ -289,6 +290,17 @@ export async function updateChoreAction(
         return { error: "Rotation members must belong to this room." };
       }
 
+      // Lock pending occurrences first, consistent with lifecycle operations.
+      const pending = data.category ? await tx.select({
+        id: schema.choreOccurrences.id,
+        note: schema.choreOccurrences.note,
+        assignedToUserId: schema.choreOccurrences.assignedToUserId,
+      }).from(schema.choreOccurrences).where(and(
+        eq(schema.choreOccurrences.choreId, data.choreId),
+        eq(schema.choreOccurrences.roomId, data.roomId),
+        eq(schema.choreOccurrences.status, "PENDING"),
+      )).for("update", { of: schema.choreOccurrences }) : [];
+
       const updated = await tx
         .update(schema.chores)
         .set({
@@ -310,6 +322,16 @@ export async function updateChoreAction(
         .returning({ id: schema.chores.id });
 
       if (updated.length === 0) return { error: "Household task not found." };
+
+      // The displayed category is stored in occurrence metadata rather than the
+      // template area alone. Preserve assignees, due time, notes and status.
+      if (data.category) for (const occurrence of pending) {
+        const meta = decodeTaskMeta(occurrence.note, data.area, occurrence.assignedToUserId);
+        await tx.update(schema.choreOccurrences).set({
+          note: encodeTaskMeta({ ...meta, category: data.category }),
+          updatedAt: now,
+        }).where(eq(schema.choreOccurrences.id, occurrence.id));
+      }
 
       await tx.insert(schema.activityLogs).values({
         id: randomUUID(),
@@ -392,7 +414,6 @@ export async function completeChoreOccurrenceAction(
     return { ok: false, message: "You are not a member of this room." };
   }
 
-  const isPrivileged = auth.role === "OWNER" || auth.role === "ADMIN";
   const now = new Date();
 
   try {
@@ -414,7 +435,7 @@ export async function completeChoreOccurrenceAction(
             eq(schema.choreOccurrences.roomId, parsed.data.roomId)
           )
         )
-        .limit(1);
+        .limit(1).for("update", { of: schema.choreOccurrences });
 
       const target = targetRows[0];
       if (!target) return { error: "Task not found." };
@@ -455,17 +476,8 @@ export async function completeChoreOccurrenceAction(
       const activeSet = new Set(activeMemberIds);
       const currentMeta = decodeTaskMeta(target.note, chore.area, target.assignedToUserId);
       const activeAssigneeIds = currentMeta.assigneeIds.filter((id) => activeSet.has(id));
-      const isAssignedToActor =
-        target.assignedToUserId === session.user.id ||
-        activeAssigneeIds.includes(session.user.id);
-      const hasAnyActiveAssignee =
-        activeAssigneeIds.length > 0 ||
-        (target.assignedToUserId !== null && activeSet.has(target.assignedToUserId));
-
-      if (!isPrivileged && !isAssignedToActor && hasAnyActiveAssignee) {
-        return {
-          error: "Only an assigned roommate or an Admin can complete this task.",
-        };
+      if (!isTaskAssignedTo(session.user.id, target.assignedToUserId, activeAssigneeIds)) {
+        return { error: "Only the assigned roommate can complete this task. Ask an admin to reassign it if needed." };
       }
 
       if (!isTaskActionDateReached(dateToYmdIST(target.dueDate), dateToYmdIST(now))) {
@@ -769,7 +781,6 @@ export async function setChoreOccurrenceInProgressAction(
     return { ok: false, message: "You are not a member of this room." };
   }
 
-  const isPrivileged = auth.role === "OWNER" || auth.role === "ADMIN";
   const now = new Date();
 
   try {
@@ -794,7 +805,7 @@ export async function setChoreOccurrenceInProgressAction(
             eq(schema.choreOccurrences.roomId, parsed.data.roomId)
           )
         )
-        .limit(1);
+        .limit(1).for("update", { of: schema.choreOccurrences });
 
       const target = rows[0];
       if (!target) return { error: "Task not found." };
@@ -803,11 +814,8 @@ export async function setChoreOccurrenceInProgressAction(
       }
 
       const meta = decodeTaskMeta(target.note, target.area, target.assignedToUserId);
-      const isAssigned =
-        target.assignedToUserId === session.user.id ||
-        meta.assigneeIds.includes(session.user.id);
-      if (!isPrivileged && !isAssigned && meta.assigneeIds.length > 0) {
-        return { error: "Only an assigned member or Admin can update task status." };
+      if (!isTaskAssignedTo(session.user.id, target.assignedToUserId, meta.assigneeIds)) {
+        return { error: "Only the assigned roommate can update task status." };
       }
 
       if (!isTaskActionDateReached(dateToYmdIST(target.dueDate), dateToYmdIST(now))) {
@@ -1074,7 +1082,7 @@ export async function reassignChoreOccurrenceAction(
             eq(schema.choreOccurrences.status, "PENDING")
           )
         )
-        .limit(1);
+        .limit(1).for("update", { of: schema.choreOccurrences });
 
       const existing = existingRows[0];
       if (!existing) {
