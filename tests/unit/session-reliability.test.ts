@@ -1,3 +1,5 @@
+import { mapActionFailureStatus } from "../../src/lib/api/v1-core";
+import { observeApiRoute } from "../../src/lib/observability/api-timing";
 import { describe, expect, it } from "vitest";
 import { readRequestSession, withRequestSession } from "../../src/lib/api/request-session";
 import { isTransientDbConnection, retrySessionRead } from "../../src/lib/api/transient-db";
@@ -35,4 +37,18 @@ describe("request session and assigned task reliability", () => {
     expect(isTaskAssignedTo("co", "roommate", ["co"])).toBe(true);
     expect(isTaskAssignedTo(null, null, [])).toBe(false);
   });
+});
+
+
+it("returns a recoverable status for internal writes, never for validation or permission failures", async () => {
+  expect(mapActionFailureStatus({ ok:false, message:"Could not update expense. Please try again." })).toBe(500);
+  expect(mapActionFailureStatus({ ok:false, message:"Could not create household task. Please try again." })).toBe(500);
+  expect(mapActionFailureStatus({ ok:false, message:"Please fix the highlighted fields.", fieldErrors:{title:"Required"} })).toBe(400);
+  expect(mapActionFailureStatus({ ok:false, message:"Only the assigned roommate can complete this task." })).toBe(403);
+  const response = await observeApiRoute<Response>("PATCH","/api/v1/expenses/[expenseId]",async () => {
+    throw { cause:{ code:"CONNECT_TIMEOUT" } };
+  });
+  expect(response.status).toBe(503);
+  expect(response.headers.get("Cache-Control")).toContain("no-store");
+  expect(response.headers.get("Retry-After")).toBe("1");
 });

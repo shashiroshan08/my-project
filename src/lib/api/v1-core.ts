@@ -87,6 +87,12 @@ export function mapActionFailureStatus(result: ActionLikeResult): number {
   ) {
     return 503;
   }
+  // Existing server actions use this exact catch-all wording for internal
+  // write failures. Do not mislabel them as client validation failures: a
+  // native client must reconcile whether a write committed before retrying.
+  if (/^could not (save expense|update expense|delete expense|create household task|update household task|complete task|update task status|reassign task|archive household task|create recurring bill|update recurring bill|archive bill|reactivate bill|record settlement|confirm settlement|update settlement)\. please try again\.$/.test(msg)) {
+    return 500;
+  }
   if (msg.includes("session has expired") || msg.includes("please sign in")) {
     return 401;
   }

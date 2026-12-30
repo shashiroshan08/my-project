@@ -1,4 +1,5 @@
 import { withRequestSession } from "@/lib/api/request-session";
+import { isTransientDbConnection } from "@/lib/api/transient-db";
 
 /**
  * Privacy-safe handler measurements, with no new service or paid telemetry.
@@ -17,6 +18,16 @@ export async function observeApiRoute<T extends Response>(
   let response: T | undefined;
   try {
     response = await withRequestSession(handler);
+    status = response.status;
+    return response;
+  } catch (error) {
+    if (!isTransientDbConnection(error)) throw error;
+    // A connection failure may occur during membership/rate limiting or a
+    // later read. Never assert whether a write committed; reconcile on client.
+    response = Response.json({
+      ok: false, error: "Service temporarily unavailable.",
+      message: "Service temporarily unavailable. Check whether your change was saved before retrying.",
+    }, { status: 503, headers: { "Cache-Control": "no-store, max-age=0", "Retry-After": "1" } }) as T;
     status = response.status;
     return response;
   } finally {
