@@ -66,6 +66,8 @@ export function BalancesView({
     text: string;
   } | null>(null);
   const [copiedUpi, setCopiedUpi] = useState<string | null>(null);
+  const [historySearch, setHistorySearch] = useState("");
+  const [historyStatus, setHistoryStatus] = useState("ALL");
   const [settleModal, setSettleModal] = useState<{
     toUserId: string;
     toName: string;
@@ -153,6 +155,12 @@ export function BalancesView({
       setFeedback({ tone: "error", text: "Clipboard copy blocked. Copy manually." });
     }
   };
+
+  const term=historySearch.trim().toLowerCase();
+  const filteredSettlements=balances.settlements.filter(item =>
+    (historyStatus==="ALL" || item.status===historyStatus) &&
+    (!term || `${item.fromName} ${item.toName} ${item.method} ${item.referenceNote} ${item.status}`.toLowerCase().includes(term))
+  );
 
   const handleMarkPaid = (event: React.FormEvent) => {
     event.preventDefault();
@@ -498,19 +506,25 @@ export function BalancesView({
       <Card>
         <CardHeader>
           <div>
-            <CardTitle>Settlement History ({balances.settlements.length})</CardTitle>
+            <CardTitle>Settlement History ({filteredSettlements.length})</CardTitle>
             <CardDescription>
               Pending payments require recipient confirmation before balances change
             </CardDescription>
           </div>
         </CardHeader>
         <CardContent className="space-y-3">
-          {balances.settlements.length === 0 ? (
+          <div className="grid gap-2 sm:grid-cols-[1fr_auto]">
+            <Input aria-label="Search payments" placeholder="Search name, method, or reference..." value={historySearch} onChange={e=>setHistorySearch(e.target.value)} />
+            <Select aria-label="Filter settlement status" value={historyStatus} onChange={e=>setHistoryStatus(e.target.value)}>
+              <option value="ALL">All payments</option><option value="PENDING_CONFIRMATION">Pending</option><option value="CONFIRMED">Confirmed</option><option value="REJECTED">Rejected / cancelled</option>
+            </Select>
+          </div>
+          {filteredSettlements.length === 0 ? (
             <p className="py-4 text-center text-xs text-ink-500">
-              No settlement records yet.
+              {balances.settlements.length ? "No matching payments." : "No settlement records yet."}
             </p>
           ) : (
-            balances.settlements.map((item) => (
+            filteredSettlements.map((item) => (
               <div
                 key={item.id}
                 id={`settlement-${item.id}`}
@@ -711,10 +725,12 @@ export function BalancesView({
                 <Label htmlFor="settle-ref">UTR / Reference Note (optional)</Label>
                 <Input
                   id="settle-ref"
-                  placeholder="e.g., GPay UTR 436120..."
+                  placeholder="e.g., transaction UTR or receipt note"
+                  maxLength={140}
                   value={referenceNote}
                   onChange={(e) => setReferenceNote(e.target.value)}
                 />
+                <p className="mt-1 text-xs text-ink-500">Reference is supplied by the payer, not verified by a bank. The recipient must confirm funds arrived.</p>
               </div>
 
               <div className="flex gap-2.5">
