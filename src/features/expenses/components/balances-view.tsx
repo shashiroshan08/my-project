@@ -264,14 +264,14 @@ export function BalancesView({
       )}
 
       {/* Honest P2P disclaimer */}
-      <div className="flex flex-col gap-3 rounded-2xl border border-sky-soft-200 bg-gradient-to-r from-navy-900 to-royal-900 p-5 text-white sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3 rounded-2xl border border-accent-border bg-gradient-to-r from-surface to-sky-soft-50 p-5 text-ink-900 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-start gap-3">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/10 text-sky-soft-300">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-sky-soft-50 text-accent-ink">
             <Sparkles className="h-5 w-5" />
           </div>
           <div>
             <h2 className="text-base font-bold">Simplified Two-Step UPI Settlements</h2>
-            <p className="mt-0.5 text-xs text-sky-soft-200">
+            <p className="mt-0.5 text-xs text-ink-600">
               {balances.suggestions.length === 0
                 ? "Everyone is completely settled up!"
                 : `All current dues clear in just ${balances.suggestions.length} direct transfer${balances.suggestions.length === 1 ? "" : "s"}.`}{" "}

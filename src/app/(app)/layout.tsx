@@ -1,3 +1,5 @@
+import { cookies } from "next/headers";
+import { initialWebTheme, THEME_CHOICE_COOKIE, THEME_RESOLVED_COOKIE } from "@/lib/web-theme";
 import { AppTheme } from "@/components/layout/app-theme";
 import { AppShell } from "@/components/layout/app-shell";
 import { requireSession } from "@/lib/dal/auth";
@@ -25,8 +27,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       ])
     : [null, 0, [], null];
 
+  const cookieStore = await cookies();
+  const appearance = initialWebTheme(cookieStore.get(THEME_CHOICE_COOKIE)?.value, cookieStore.get(THEME_RESOLVED_COOKIE)?.value);
+
   return (
-    <AppTheme>
+    <AppTheme initialChoice={appearance.choice} initialTheme={appearance.theme}>
     <AppShell
       currentUser={currentUser}
       authConfigured={authConfigured}

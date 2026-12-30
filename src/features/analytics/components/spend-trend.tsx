@@ -10,9 +10,9 @@ export function SpendTrend({ series, compact = false }: { series: AnalyticsSerie
   const selected = series.find(point => point.key === selectedKey) ?? series.at(-1);
   const max = Math.max(1, ...series.map(point => point.totalPaise));
   const categories = [
-    { key: "rentPaise", name: "Rent", color: "bg-navy-600" },
-    { key: "utilitiesPaise", name: "Utilities", color: "bg-royal-600" },
-    { key: "otherPaise", name: "Other", color: "bg-sky-soft-300" },
+    { key: "rentPaise", name: "Rent", color: "bg-chart-rent" },
+    { key: "utilitiesPaise", name: "Utilities", color: "bg-chart-utilities" },
+    { key: "otherPaise", name: "Other", color: "bg-chart-other" },
   ] as const;
   if (!selected) return <p className="text-xs text-ink-500">No periods available.</p>;
   return (

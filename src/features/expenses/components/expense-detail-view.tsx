@@ -115,47 +115,47 @@ export function ExpenseDetailView({ expense }: { expense: ExpenseDetailDTO }) {
       )}
 
       <div className="grid gap-6 lg:grid-cols-12">
-        <Card className="border-navy-800 bg-navy-900 text-white lg:col-span-5">
+        <Card className="border-accent-border bg-surface text-ink-900 lg:col-span-5">
           <CardContent className="space-y-4 p-6">
             <div>
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-sky-soft-300">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-accent-ink">
                 Total Expense Amount
               </p>
               <p className="mt-1 text-3xl font-extrabold tabular-nums">
                 {formatINR(expense.amountPaise)}
               </p>
             </div>
-            <div className="rounded-xl border border-sky-soft-300/20 bg-navy-800/80 p-3.5">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-sky-soft-300">
+            <div className="rounded-xl border border-border bg-surface-muted p-3.5">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-accent-ink">
                 Paid By
               </p>
-              <p className="mt-1 text-sm font-bold text-white">{expense.paidByName}</p>
+              <p className="mt-1 text-sm font-bold text-ink-900">{expense.paidByName}</p>
             </div>
             {expense.note && (
               <div>
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-sky-soft-300">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-accent-ink">
                   Note
                 </p>
-                <p className="mt-1 text-xs leading-relaxed text-sky-soft-100/85">
+                <p className="mt-1 text-xs leading-relaxed text-ink-600">
                   {expense.note}
                 </p>
               </div>
             )}
             {expense.linkedBill && (
-              <div className="rounded-xl border border-sky-soft-300/20 bg-navy-800/80 p-3.5">
+              <div className="rounded-xl border border-border bg-surface-muted p-3.5">
                 <div className="flex items-center justify-between gap-2">
                   <div className="min-w-0">
-                    <p className="text-[11px] font-semibold uppercase tracking-wider text-sky-soft-300">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-accent-ink">
                       Source Recurring Bill
                     </p>
-                    <p className="mt-0.5 truncate text-xs font-bold text-white">
+                    <p className="mt-0.5 truncate text-xs font-bold text-ink-900">
                       {expense.linkedBill.title} ({expense.linkedBill.billingMonth})
                       {expense.linkedBill.isArchived ? " · Archived" : ""}
                     </p>
                   </div>
                   <Link
                     href={`/bills?month=${encodeURIComponent(expense.linkedBill.billingMonth)}&cycle=${encodeURIComponent(expense.linkedBill.cycleId)}`}
-                    className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-white/10 px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-white/20"
+                    className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-sky-soft-50 px-2.5 py-1.5 text-[11px] font-semibold text-ink-900 hover:bg-accent-surface-strong"
                   >
                     <CalendarClock className="h-3.5 w-3.5" />
                     View Bill

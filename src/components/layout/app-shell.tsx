@@ -236,7 +236,7 @@ export function AppShell({
 
   const renderNavSection = (title: string, items: NavItem[], onNavigate?: () => void) => (
     <div>
-      <p className="mb-2 px-3 text-[10px] font-bold uppercase tracking-widest text-sky-soft-200/85">
+      <p className="mb-2 px-3 text-[10px] font-bold uppercase tracking-widest text-ink-500">
         {title}
       </p>
       <div className="space-y-1">
@@ -252,31 +252,31 @@ export function AppShell({
                 "group flex items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-sm font-semibold transition-all",
                 active
                   ? "bg-royal-700 text-white shadow-[0_6px_18px_-8px_rgba(37,99,235,0.7)]"
-                  : "text-sky-soft-100/80 hover:bg-navy-800 hover:text-white"
+                  : "text-ink-700 hover:bg-surface-subtle hover:text-ink-900"
               )}
             >
               <span className="flex min-w-0 items-center gap-3">
                 <item.icon
                   className={cn(
                     "h-4 w-4 shrink-0",
-                    active ? "text-white" : "text-sky-soft-300/75 group-hover:text-sky-soft-200"
+                    active ? "text-white" : "text-ink-500 group-hover:text-accent-strong"
                   )}
                 />
                 <span className="truncate">{item.label}</span>
               </span>
-              <LinkPendingIndicator className={active ? "text-white" : "text-sky-soft-300"} />
+              <LinkPendingIndicator className={active ? "text-white" : "text-accent-ink"} />
               {item.badge && (
                 <span
                   className={cn(
                     "rounded-full px-2 py-0.5 text-[10px] font-bold",
-                    active ? "bg-white/20 text-white" : "bg-sky-soft-400/15 text-sky-soft-300"
+                    active ? "bg-white/20 text-white" : "bg-sky-soft-50 text-accent-ink"
                   )}
                 >
                   {item.badge}
                 </span>
               )}
               {item.href === "/notifications" && unreadCount > 0 && (
-                <span className="rounded-full bg-royal-500 px-2 py-0.5 text-[10px] font-bold text-white tabular-nums">
+                <span className="rounded-full bg-royal-700 px-2 py-0.5 text-[10px] font-bold text-white tabular-nums">
                   {unreadCount}
                 </span>
               )}
@@ -288,12 +288,12 @@ export function AppShell({
   );
 
   return (
-    <div className="flex min-h-screen bg-surface-muted">
+    <div className="flex min-h-screen bg-page">
       {/* Desktop Sidebar */}
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-66 flex-col border-r border-navy-800 bg-navy-900 lg:flex">
-        <div className="flex h-16 items-center justify-between border-b border-navy-800/80 px-5">
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-66 flex-col border-r border-border bg-surface lg:flex">
+        <div className="flex h-16 items-center justify-between border-b border-border px-5">
           <Link href="/" aria-label="RoomieFlow home">
-            <RoomieFlowLogo variant="light" size="md" />
+            <RoomieFlowLogo variant="dark" size="md" />
           </Link>
         </div>
 
@@ -304,29 +304,29 @@ export function AppShell({
             aria-expanded={roomDropdownOpen}
             aria-haspopup="menu"
             onClick={() => setRoomDropdownOpen((prev) => !prev)}
-            className="flex w-full items-center justify-between gap-2 rounded-xl border border-navy-700 bg-navy-800/90 px-3 py-2.5 text-left transition-colors hover:border-royal-500/60"
+            className="flex w-full items-center justify-between gap-2 rounded-xl border border-border bg-surface-muted px-3 py-2.5 text-left transition-colors hover:border-royal-500/60"
           >
             <div className="min-w-0">
-              <p className="text-[10px] font-semibold uppercase tracking-wider text-sky-soft-300/75">
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-500">
                 Active Flat
               </p>
-              <p className="truncate text-sm font-bold text-white">
+              <p className="truncate text-sm font-bold text-ink-900">
                 {activeRoom ? activeRoom.name : "No flat yet"}
               </p>
             </div>
-            <ChevronDown className="h-4 w-4 shrink-0 text-sky-soft-300" />
+            <ChevronDown className="h-4 w-4 shrink-0 text-accent-ink" />
           </button>
 
           {roomDropdownOpen && (
-            <div className="absolute left-3.5 right-3.5 top-full z-40 mt-1.5 rounded-xl border border-navy-700 bg-navy-850 p-1.5 shadow-2xl">
+            <div className="absolute left-3.5 right-3.5 top-full z-40 mt-1.5 rounded-xl border border-border bg-surface p-1.5 shadow-[var(--shadow-elevated)]">
               {rooms.length === 0 ? (
                 <Link
                   href="/rooms"
                   onClick={() => setRoomDropdownOpen(false)}
-                  className="flex w-full flex-col rounded-lg px-3 py-2 text-left text-sky-soft-100/85 hover:bg-navy-800"
+                  className="flex w-full flex-col rounded-lg px-3 py-2 text-left text-ink-700 hover:bg-surface-subtle"
                 >
-                  <span className="text-xs font-bold text-white">Create or join a flat</span>
-                  <span className="text-[11px] text-sky-soft-300/75">
+                  <span className="text-xs font-bold text-ink-900">Create or join a flat</span>
+                  <span className="text-[11px] text-ink-500">
                     Open Rooms &amp; Members
                   </span>
                 </Link>
@@ -341,12 +341,12 @@ export function AppShell({
                       className={cn(
                         "flex w-full flex-col rounded-lg px-3 py-2 text-left transition-colors cursor-pointer",
                         room.id === activeRoom?.id
-                          ? "bg-royal-700/30 text-white"
-                          : "text-sky-soft-100/80 hover:bg-navy-800"
+                          ? "bg-sky-soft-50 text-accent-strong"
+                          : "text-ink-700 hover:bg-surface-subtle"
                       )}
                     >
                       <span className="text-xs font-bold">{room.name}</span>
-                      <span className="text-[11px] text-sky-soft-300/75">
+                      <span className="text-[11px] text-ink-500">
                         {room.type} · {room.city}
                       </span>
                     </button>
@@ -354,7 +354,7 @@ export function AppShell({
                   <Link
                     href="/rooms"
                     onClick={() => setRoomDropdownOpen(false)}
-                    className="mt-1 block rounded-lg border-t border-navy-700/80 px-3 pt-2 pb-1 text-[11px] font-semibold text-sky-soft-300 hover:text-white"
+                    className="mt-1 block rounded-lg border-t border-border px-3 pt-2 pb-1 text-[11px] font-semibold text-accent-ink hover:text-ink-900"
                   >
                     Manage all rooms →
                   </Link>
@@ -369,21 +369,21 @@ export function AppShell({
           {renderNavSection("Insights & Account", INTELLIGENCE_NAV)}
         </nav>
 
-        <div className="border-t border-navy-800/80 p-3.5">
+        <div className="border-t border-border p-3.5">
           <div className="flex items-center gap-2">
             <Link
               href="/settings"
-              className="flex min-w-0 flex-1 items-center gap-3 rounded-xl px-2 py-2 transition-colors hover:bg-navy-800"
+              className="flex min-w-0 flex-1 items-center gap-3 rounded-xl px-2 py-2 transition-colors hover:bg-surface-subtle"
             >
               <Avatar
                 name={displayName}
                 src={currentUser?.image ?? null}
                 size="sm"
-                colorClass="bg-royal-600 text-white ring-navy-800"
+                colorClass="bg-royal-600 text-white ring-surface"
               />
               <div className="min-w-0 flex-1">
-                <p className="truncate text-xs font-bold text-white">{displayName}</p>
-                <p className="truncate text-[11px] text-sky-soft-300/70">{displaySub}</p>
+                <p className="truncate text-xs font-bold text-ink-900">{displayName}</p>
+                <p className="truncate text-[11px] text-ink-500">{displaySub}</p>
               </div>
             </Link>
             {authConfigured && currentUser && (
@@ -393,7 +393,7 @@ export function AppShell({
                 disabled={signingOut}
                 title="Sign out"
                 aria-label="Sign out"
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-sky-soft-300/80 transition-colors hover:bg-navy-800 hover:text-white cursor-pointer"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-ink-600 transition-colors hover:bg-surface-subtle hover:text-ink-900 cursor-pointer"
               >
                 <LogOut className="h-4 w-4" />
               </button>
@@ -416,28 +416,28 @@ export function AppShell({
             aria-modal="true"
             aria-label="Navigation menu"
             tabIndex={-1}
-            className="relative z-10 flex h-full w-72 max-w-[85vw] flex-col bg-navy-900 shadow-2xl"
+            className="relative z-10 flex h-full w-72 max-w-[85vw] flex-col bg-surface shadow-[var(--shadow-elevated)]"
           >
-            <div className="flex h-16 items-center justify-between border-b border-navy-800 px-4">
-              <RoomieFlowLogo variant="light" size="md" />
+            <div className="flex h-16 items-center justify-between border-b border-border px-4">
+              <RoomieFlowLogo variant="dark" size="md" />
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(false)}
                 aria-label="Close navigation"
-                className="flex h-9 w-9 items-center justify-center rounded-xl text-sky-soft-200 hover:bg-navy-800"
+                className="flex h-9 w-9 items-center justify-center rounded-xl text-ink-600 hover:bg-surface-subtle"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
-            <div className="border-b border-navy-800/80 px-3.5 py-3">
-              <p className="mb-1.5 text-[10px] font-bold uppercase tracking-widest text-sky-soft-200/85">
+            <div className="border-b border-border px-3.5 py-3">
+              <p className="mb-1.5 text-[10px] font-bold uppercase tracking-widest text-ink-500">
                 Active Flat
               </p>
               {rooms.length === 0 ? (
                 <Link
                   href="/rooms"
                   onClick={() => setMobileMenuOpen(false)}
-                  className="block rounded-xl border border-navy-700 bg-navy-800 px-3 py-2 text-xs font-semibold text-white"
+                  className="block rounded-xl border border-border bg-surface-muted px-3 py-2 text-xs font-semibold text-ink-900"
                 >
                   Create or join a flat →
                 </Link>
@@ -455,8 +455,8 @@ export function AppShell({
                       className={cn(
                         "flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-xs font-semibold transition-colors",
                         room.id === activeRoom?.id
-                          ? "bg-royal-700/35 text-white border border-royal-500/40"
-                          : "bg-navy-800/60 text-sky-soft-100/80 hover:bg-navy-800"
+                          ? "bg-sky-soft-50 text-accent-strong border border-royal-500/40"
+                          : "bg-surface-muted text-ink-700 hover:bg-surface-subtle"
                       )}
                     >
                       <span className="truncate">{room.name}</span>
@@ -472,21 +472,21 @@ export function AppShell({
                 setMobileMenuOpen(false)
               )}
             </nav>
-            <div className="space-y-3 border-t border-navy-800 p-4 text-xs text-sky-soft-200/85">
+            <div className="space-y-3 border-t border-border p-4 text-xs text-ink-500">
               <p>
                 {currentUser ? (
                   <>
-                    Signed in as <span className="font-bold text-white">{displayName}</span>
+                    Signed in as <span className="font-bold text-ink-900">{displayName}</span>
                   </>
                 ) : (
-                  <span className="font-semibold text-white">{displayName}</span>
+                  <span className="font-semibold text-ink-900">{displayName}</span>
                 )}
               </p>
               {authConfigured && currentUser && (
                 <Button
                   variant="outline"
                   size="sm"
-                  className="w-full border-navy-700 bg-navy-800 text-white hover:bg-navy-700"
+                  className="w-full border-border bg-surface-muted text-ink-900 hover:bg-surface-subtle"
                   onClick={() => void handleSignOut()}
                   disabled={signingOut}
                 >
@@ -502,13 +502,13 @@ export function AppShell({
       {/* Main Content Area */}
       <div className="flex min-w-0 flex-1 flex-col lg:pl-66">
         {/* Top Bar */}
-        <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-3 border-b border-border bg-white/90 px-4 backdrop-blur-md sm:px-6 lg:px-8">
+        <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-3 border-b border-border bg-surface/95 px-4 backdrop-blur-md sm:px-6 lg:px-8">
           <div className="flex min-w-0 items-center gap-3">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
               aria-label="Open navigation menu"
-              className="flex h-9 w-9 items-center justify-center rounded-xl border border-border bg-white text-navy-900 lg:hidden"
+              className="flex h-9 w-9 items-center justify-center rounded-xl border border-border bg-surface text-ink-900 lg:hidden"
             >
               <Menu className="h-5 w-5" />
             </button>
@@ -556,7 +556,7 @@ export function AppShell({
                   ? `Notifications (${unreadCount} unread)`
                   : "Notifications"
               }
-              className="relative flex h-9 w-9 items-center justify-center rounded-xl border border-border bg-white text-ink-700 transition-colors hover:bg-surface-muted hover:text-navy-900"
+              className="relative flex h-9 w-9 items-center justify-center rounded-xl border border-border bg-surface text-ink-700 transition-colors hover:bg-surface-muted hover:text-navy-900"
             >
               <Bell className="h-4 w-4" />
               {unreadCount > 0 && (
@@ -648,7 +648,7 @@ export function AppShell({
       {/* Mobile Bottom Navigation */}
       <nav
         aria-label="Mobile quick navigation"
-        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-border bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md lg:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-border bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md lg:hidden"
       >
         {MOBILE_BOTTOM_NAV.map((item) => {
           const active = isActive(item.href);

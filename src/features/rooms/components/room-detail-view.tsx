@@ -360,20 +360,20 @@ export function RoomDetailView({ room }: { room: RoomDetailDTO }) {
       )}
 
       {/* Summary Banner */}
-      <Card className="border-navy-800 bg-navy-900 text-white">
+      <Card className="border-accent-border bg-surface text-ink-900">
         <CardContent className="grid gap-4 p-5 sm:grid-cols-3 sm:p-6">
           <div>
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-sky-soft-300">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-accent-ink">
               Location
             </p>
             <p className="mt-1 flex items-center gap-1.5 text-sm font-bold">
-              <MapPin className="h-4 w-4 text-sky-soft-300" />
+              <MapPin className="h-4 w-4 text-accent-ink" />
               {room.neighborhood ? `${room.neighborhood}, ` : ""}
               {room.city}
             </p>
           </div>
           <div>
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-sky-soft-300">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-accent-ink">
               Monthly Budget
             </p>
             <p className="mt-1 text-xl font-extrabold tabular-nums">
@@ -381,7 +381,7 @@ export function RoomDetailView({ room }: { room: RoomDetailDTO }) {
             </p>
           </div>
           <div>
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-sky-soft-300">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-accent-ink">
               Rent Cycle &amp; Members
             </p>
             <p className="mt-1 text-sm font-bold">

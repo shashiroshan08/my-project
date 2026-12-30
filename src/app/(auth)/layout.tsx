@@ -1,9 +1,15 @@
+import { cookies } from "next/headers";
+import { AppTheme, ThemeQuickToggle } from "@/components/layout/app-theme";
+import { initialWebTheme, THEME_CHOICE_COOKIE, THEME_RESOLVED_COOKIE } from "@/lib/web-theme";
 import Link from "next/link";
 import { ShieldCheck } from "lucide-react";
 import { RoomieFlowLogo } from "@/components/layout/logo";
 
-export default function AuthLayout({ children }: { children: React.ReactNode }) {
+export default async function AuthLayout({ children }: { children: React.ReactNode }) {
+  const cookieStore = await cookies();
+  const appearance = initialWebTheme(cookieStore.get(THEME_CHOICE_COOKIE)?.value, cookieStore.get(THEME_RESOLVED_COOKIE)?.value);
   return (
+    <AppTheme initialChoice={appearance.choice} initialTheme={appearance.theme}>
     <div className="grid min-h-screen lg:grid-cols-2">
       <div className="bg-navy-grid hidden flex-col justify-between p-12 text-white lg:flex">
         <Link href="/">
@@ -29,12 +35,14 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
         </div>
       </div>
 
-      <div className="flex flex-col items-center justify-center bg-surface-muted px-4 py-10 sm:px-8">
+      <div className="relative flex flex-col items-center justify-center bg-page px-4 py-16 sm:px-8">
+        <div className="absolute right-4 top-4"><ThemeQuickToggle /></div>
         <Link href="/" className="mb-8 lg:hidden">
           <RoomieFlowLogo variant="dark" size="md" />
         </Link>
         <div className="w-full max-w-md">{children}</div>
       </div>
     </div>
+    </AppTheme>
   );
 }

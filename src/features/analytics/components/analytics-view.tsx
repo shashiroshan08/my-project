@@ -292,7 +292,7 @@ export function AnalyticsView({ analytics, authConfigured }: AnalyticsViewProps)
                       : `${analytics.period === "12m" ? "12-Month" : "6-Month"} Spending Trend`}
                   </CardTitle>
                   <CardDescription>
-                    Stacked view: Rent (dark navy), Utilities (royal blue), Other (light blue)
+                    Stacked view: Rent (blue), Utilities (teal), Other (slate)
                   </CardDescription>
                 </div>
                 <Badge variant="default">INR (₹)</Badge>
@@ -372,8 +372,8 @@ export function AnalyticsView({ analytics, authConfigured }: AnalyticsViewProps)
                       contentStyle={{ borderRadius: 12, borderColor: "var(--color-border)", background: "var(--color-surface)", color: "var(--color-ink-900)", fontSize: 12 }}
                     />
                     <Legend wrapperStyle={{ fontSize: 12 }} />
-                    <Bar isAnimationActive={false} dataKey="Paid" fill="#1d4ed8" radius={[6, 6, 0, 0]} />
-                    <Bar isAnimationActive={false} dataKey="Share" fill="#93c5fd" radius={[6, 6, 0, 0]} />
+                    <Bar isAnimationActive={false} dataKey="Paid" fill="var(--color-chart-paid)" radius={[6, 6, 0, 0]} />
+                    <Bar isAnimationActive={false} dataKey="Share" fill="var(--color-chart-share)" radius={[6, 6, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
               </CardContent>

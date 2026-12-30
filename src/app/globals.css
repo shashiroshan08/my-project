@@ -1,6 +1,8 @@
 @import "tailwindcss";
 
-@theme inline {
+/* Runtime theme colors must remain references to CSS variables.
+   @theme inline would emit static hex colors in utility classes. */
+@theme static {
   /* Brand Palette: Dark Navy, Royal Blue, White, Light Blue */
   --color-navy-950: #060d1f;
   --color-navy-900: #0b1530;
@@ -22,18 +24,32 @@
   --color-sky-soft-50: #eff6ff;
 
   /* Neutrals */
+  --color-page: #f4f6fa;
   --color-surface: #ffffff;
   --color-surface-muted: #f8fafc;
   --color-surface-subtle: #f1f5f9;
-  --color-border: #e2e8f0;
+  --color-border: #e6eaf1;
   --color-border-strong: #cbd5e1;
 
-  --color-ink-900: #0b1530;
+  --color-ink-900: #0f172a;
   --color-ink-700: #334155;
   --color-ink-600: #475569;
   --color-ink-500: #526071;
-  --color-ink-400: #64748b;
+  --color-ink-400: #526071;
 
+  /* Foreground tokens are separate from fixed solid button/icon colors. */
+  --color-accent-ink: #1d4ed8;
+  --color-accent-strong: #1e40af;
+  --color-accent-surface-strong: #dbeafe;
+  --color-accent-border: #bfdbfe;
+  --color-success-ink: #047857;
+  --color-warning-ink: #92400e;
+  --color-danger-ink: #b91c1c;
+  --color-chart-rent: #2563eb;
+  --color-chart-utilities: #0f766e;
+  --color-chart-other: #64748b;
+  --color-chart-paid: #2563eb;
+  --color-chart-share: #0f766e;
   /* Semantic */
   --color-success-700: #047857;
   --color-success-600: #059669;
@@ -51,14 +67,16 @@
   --color-danger-100: #fee2e2;
   --color-danger-50: #fef2f2;
 
-  /* Typography */
-  --font-sans: var(--font-plus-jakarta-sans), system-ui, -apple-system, sans-serif;
-  --font-mono: var(--font-jetbrains-mono), ui-monospace, monospace;
-
   /* Shadows */
   --shadow-card: 0 1px 2px 0 rgba(11, 21, 48, 0.04), 0 4px 12px -2px rgba(11, 21, 48, 0.05);
   --shadow-elevated: 0 12px 32px -8px rgba(11, 21, 48, 0.14), 0 4px 10px -2px rgba(11, 21, 48, 0.06);
   --shadow-glow-royal: 0 8px 24px -6px rgba(29, 78, 216, 0.45);
+}
+
+
+@theme inline {
+  --font-sans: var(--font-plus-jakarta-sans), system-ui, -apple-system, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, monospace;
 }
 
 :root {
@@ -70,7 +88,7 @@ html {
 }
 
 body {
-  background-color: var(--color-surface-muted);
+  background-color: var(--color-page);
   color: var(--color-ink-900);
   font-family: var(--font-sans);
   overflow-x: clip;
@@ -131,6 +149,7 @@ aside.bg-navy-900 :focus-visible {
 /* App theme is scoped to signed-in surfaces; public marketing remains light. */
 .rf-app-theme[data-theme="dark"] {
   color-scheme: dark;
+  --color-page: #0a1220;
   --color-surface: #14233a;
   --color-surface-muted: #0d1728;
   --color-surface-subtle: #1b2c46;
@@ -140,7 +159,19 @@ aside.bg-navy-900 :focus-visible {
   --color-ink-700: #d3def1;
   --color-ink-600: #b9c8dd;
   --color-ink-500: #a7bad3;
-  --color-ink-400: #92a6c0;
+  --color-ink-400: #a7bad3;
+  --color-accent-ink: #93c5fd;
+  --color-accent-strong: #bfdbfe;
+  --color-accent-surface-strong: #253f60;
+  --color-accent-border: #385779;
+  --color-success-ink: #78e0af;
+  --color-warning-ink: #fcd38a;
+  --color-danger-ink: #ffa5b7;
+  --color-chart-rent: #60a5fa;
+  --color-chart-utilities: #2dd4bf;
+  --color-chart-other: #94a3b8;
+  --color-chart-paid: #60a5fa;
+  --color-chart-share: #2dd4bf;
   --color-sky-soft-50: #172d49;
   --color-success-50: #103729;
   --color-success-100: #245740;
@@ -152,25 +183,38 @@ aside.bg-navy-900 :focus-visible {
   --shadow-card: 0 2px 10px rgba(0,0,0,.22);
   --shadow-elevated: 0 12px 32px rgba(0,0,0,.35);
 }
-.rf-app-theme[data-theme="dark"] :is(.bg-white, [class~="bg-white/80"],[class~="bg-white/90"],[class~="bg-white/95"],[class~="bg-white/70"],[class~="bg-white/60"],[class~="bg-white/50"]) { background-color: var(--color-surface); }
-.rf-app-theme[data-theme="dark"] :is(.text-navy-900,.text-navy-800,.text-navy-700) { color: #edf4ff; }
-.rf-app-theme[data-theme="dark"] :is(.text-royal-700,.text-royal-800,.text-royal-900,.text-royal-600) { color: #93c5fd; }
-.rf-app-theme[data-theme="dark"] :is(.text-success-600,.text-success-700) { color: #78e0af; }
-.rf-app-theme[data-theme="dark"] :is(.text-warning-600,.text-warning-700,.text-amber-800,.text-amber-900,.text-orange-700) { color: #fcd38a; }
-.rf-app-theme[data-theme="dark"] :is(.text-danger-600,.text-danger-700) { color: #ffa5b7; }
+/* Bridge legacy class names while existing screens gradually adopt semantic tokens.
+   Solid navy/royal backgrounds and white-on-accent text retain their contrast. */
+.rf-app-theme :is(.text-navy-900,.text-navy-800,.text-navy-700) { color: var(--color-ink-900); }
+.rf-app-theme :is(.text-royal-700,.text-royal-600) { color: var(--color-accent-ink); }
+.rf-app-theme :is(.text-royal-800,.text-royal-900) { color: var(--color-accent-strong); }
+.rf-app-theme :is(.text-success-600,.text-success-700) { color: var(--color-success-ink); }
+.rf-app-theme :is(.text-warning-600,.text-warning-700,.text-amber-800,.text-amber-900,.text-orange-700) { color: var(--color-warning-ink); }
+.rf-app-theme :is(.text-danger-600,.text-danger-700) { color: var(--color-danger-ink); }
+.rf-app-theme :is(.bg-white, [class~="bg-white/80"],[class~="bg-white/90"],[class~="bg-white/95"],[class~="bg-white/70"],[class~="bg-white/60"],[class~="bg-white/50"]) { background-color: var(--color-surface); }
+.rf-app-theme .bg-sky-soft-100, .rf-app-theme [class~="hover:bg-sky-soft-100"]:hover { background-color: var(--color-accent-surface-strong); }
+.rf-app-theme :is(.border-sky-soft-200,[class~="hover:border-sky-soft-200"]:hover,[class~="group-hover:border-sky-soft-200"]:hover) { border-color: var(--color-accent-border); }
+.rf-app-theme .bg-light-grid { background-color: var(--color-surface); }
 .rf-app-theme[data-theme="dark"] :is(.text-indigo-700,.text-sky-700) { color: #a8c5ff; }
-.rf-app-theme[data-theme="dark"] :is(.text-emerald-700) { color: #78e0af; }
-.rf-app-theme[data-theme="dark"] :is(.text-slate-600,.text-slate-700) { color: #c4d2e5; }
+.rf-app-theme[data-theme="dark"] .text-emerald-700 { color: var(--color-success-ink); }
+.rf-app-theme[data-theme="dark"] :is(.text-slate-600,.text-slate-700) { color: var(--color-ink-700); }
 .rf-app-theme[data-theme="dark"] :is(.bg-indigo-50,.bg-sky-50,.bg-slate-100,[class~="bg-navy-900/10"]) { background-color: #243955; }
 .rf-app-theme[data-theme="dark"] :is(.bg-amber-50,.bg-orange-50) { background-color: #382911; }
 .rf-app-theme[data-theme="dark"] .bg-emerald-50 { background-color: #103729; }
-.rf-app-theme[data-theme="dark"] :is(.border-sky-soft-200,.border-indigo-200,.border-sky-200,.border-slate-200,.border-amber-200,.border-orange-200,.border-emerald-200,[class~="border-navy-900/15"]) { border-color: var(--color-border-strong); }
-.rf-app-theme[data-theme="dark"] :is([class~="from-white"],[class~="from-white/80"]) { --tw-gradient-from: var(--color-surface); }
-.rf-app-theme[data-theme="dark"] [class~="via-white"] { --tw-gradient-via: var(--color-surface); }
-.rf-app-theme[data-theme="dark"] [class~="to-white"] { --tw-gradient-to: var(--color-surface); }
-.rf-app-theme[data-theme="dark"] :is([class~="hover:text-navy-900"]:hover,[class~="hover:text-royal-700"]:hover) { color: #bfdbfe; }
-.rf-app-theme[data-theme="dark"] [class~="hover:bg-white"]:hover { background-color: var(--color-surface-subtle); }
-.rf-app-theme[data-theme="dark"] :is([class~="ring-white"],[class~="border-white"]) { --tw-ring-color: var(--color-surface); border-color: var(--color-surface); }
+.rf-app-theme[data-theme="dark"] :is(.border-indigo-200,.border-sky-200,.border-slate-200,.border-amber-200,.border-orange-200,.border-emerald-200,[class~="border-navy-900/15"]) { border-color: var(--color-border-strong); }
+.rf-app-theme :is([class~="from-white"],[class~="from-white/80"]) { --tw-gradient-from: var(--color-surface); }
+.rf-app-theme [class~="via-white"] { --tw-gradient-via: var(--color-surface); }
+.rf-app-theme [class~="to-white"] { --tw-gradient-to: var(--color-surface); }
+.rf-app-theme [class~="hover:text-navy-900"]:hover { color: var(--color-ink-900); }
+.rf-app-theme [class~="hover:text-royal-700"]:hover { color: var(--color-accent-ink); }
+.rf-app-theme [class~="hover:bg-white"]:hover { background-color: var(--color-surface-subtle); }
+.rf-app-theme [class~="ring-white"] { --tw-ring-color: var(--color-surface); }
+.rf-app-theme [class~="border-white"] { border-color: var(--color-surface); }
+.rf-app-theme [class~="ring-sky-soft-200"] { --tw-ring-color: var(--color-accent-border); }
+.rf-app-theme .recharts-default-tooltip { color: var(--color-ink-900) !important; background: var(--color-surface) !important; border-color: var(--color-border) !important; }
+.rf-app-theme .recharts-legend-item-text { color: var(--color-ink-700) !important; }
+.rf-app-theme[data-theme="dark"] .recharts-tooltip-cursor { fill: var(--color-surface-subtle); }
+.rf-app-theme[data-theme="dark"] :focus-visible { outline-color: #93c5fd; }
 
 /* Native browser date/time fields retain keyboard and OS picker support. */
 .rf-app-theme input:is([type="date"],[type="month"],[type="time"]) { cursor: pointer; min-width: 0; }

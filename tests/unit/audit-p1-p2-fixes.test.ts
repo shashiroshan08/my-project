@@ -6,6 +6,7 @@ import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
+vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined }), headers: async () => new Headers() }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({
     refresh: vi.fn(),
@@ -148,10 +149,12 @@ describe("Audit P1/P2 regression tests", () => {
     expect(signupHtml).toContain("/login?next=%2Finvite%2FABCD1234");
   });
 
-  it("removes outdated Phase 1 and Chore copy from auth layout and app surfaces", () => {
+  it("removes outdated Phase 1 and Chore copy from auth layout and app surfaces", async () => {
     const authHtml = renderToStaticMarkup(
-      React.createElement(AuthLayout, null, React.createElement("div", null, "form"))
+      await AuthLayout({ children: React.createElement("div", null, "form") })
     );
+    expect(authHtml).toContain('data-theme="light"');
+    expect(authHtml).toContain("Switch to dark theme");
     expect(authHtml).not.toContain("coming in Phase 1");
     expect(authHtml).not.toContain("weekly chore");
     expect(authHtml).toContain("weekly household task");

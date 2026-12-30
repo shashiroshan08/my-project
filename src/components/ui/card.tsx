@@ -8,7 +8,7 @@ export function Card({
   return (
     <div
       className={cn(
-        "rounded-2xl border border-border bg-white shadow-[var(--shadow-card)]",
+        "rounded-2xl border border-border bg-surface shadow-[var(--shadow-card)]",
         className
       )}
       {...props}
@@ -35,7 +35,7 @@ export function CardTitle({
 }: React.HTMLAttributes<HTMLHeadingElement> & { as?: "h2" | "h3" | "h4" }) {
   return (
     <Tag
-      className={cn("text-base font-bold tracking-tight text-navy-900", className)}
+      className={cn("text-base font-bold tracking-tight text-ink-900", className)}
       {...props}
     />
   );

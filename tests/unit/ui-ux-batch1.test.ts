@@ -100,7 +100,7 @@ describe("UI/UX Batch 1 regression tests (4 P0s + P1 quick wins)", () => {
     ]) {
       expect(css).toContain(token);
     }
-    expect(css).toContain("--color-ink-400: #64748b;");
+    expect(css).toContain("--color-ink-400: #526071;"); // strengthened contrast; web-theme.test.ts calculates WCAG ratios
     expect(css).toContain("overflow-x: clip;");
     expect(css).toContain("outline-color: #93c5fd;");
 

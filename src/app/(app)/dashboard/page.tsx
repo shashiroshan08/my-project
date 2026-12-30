@@ -160,18 +160,18 @@ export default async function DashboardPage() {
       {/* KPI Row */}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Link href="/expenses/balances" className="group block rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-royal-500">
-          <Card className="h-full border-navy-800 bg-navy-900 text-white transition-transform group-hover:-translate-y-0.5">
+          <Card className="h-full border-accent-border bg-surface text-ink-900 transition-transform group-hover:-translate-y-0.5">
             <CardContent className="p-5">
               <div className="flex items-center justify-between">
-                <p className="text-xs font-semibold text-sky-soft-200">Your Net Balance</p>
-                <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-white/10 text-sky-soft-300">
+                <p className="text-xs font-semibold text-ink-600">Your Net Balance</p>
+                <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-sky-soft-50 text-accent-ink">
                   <Wallet className="h-4 w-4" />
                 </div>
               </div>
-              <p className="mt-3 text-2xl font-extrabold tracking-tight tabular-nums text-white">
+              <p className="mt-3 text-2xl font-extrabold tracking-tight tabular-nums text-ink-900">
                 {formatINR(myBalancePaise, { showSign: true })}
               </p>
-              <p className="mt-1.5 text-xs text-sky-soft-300">
+              <p className="mt-1.5 text-xs text-ink-500">
                 {myBalancePaise > 0
                   ? "Roommates owe you overall"
                   : myBalancePaise < 0
