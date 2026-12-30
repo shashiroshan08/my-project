@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Filter, Home, Plus, ReceiptIndianRupee, Scale, Search } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { Card, CardContent } from "@/components/ui/card";
@@ -30,6 +31,7 @@ interface ExpensesViewProps {
   expenses: ExpenseListItemDTO[];
   members: ExpenseMemberOptionDTO[];
   authConfigured: boolean;
+  initialAddOpen?: boolean;
 }
 
 function formatDateIST(iso: string): string {
@@ -49,13 +51,15 @@ export function ExpensesView({
   expenses,
   members,
   authConfigured,
+  initialAddOpen = false,
 }: ExpensesViewProps) {
+  const router = useRouter();
   const [query, setQuery] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("ALL");
   const [payerFilter, setPayerFilter] = useState("ALL");
   const [splitFilter, setSplitFilter] = useState("ALL");
   const [monthFilter, setMonthFilter] = useState("");
-  const [addOpen, setAddOpen] = useState(false);
+  const [addOpen, setAddOpen] = useState(initialAddOpen);
 
   const filteredExpenses = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -308,7 +312,7 @@ export function ExpensesView({
 
       <ExpenseFormModal
         open={addOpen}
-        onClose={() => setAddOpen(false)}
+        onClose={() => { setAddOpen(false); if (initialAddOpen) router.replace("/expenses", { scroll: false }); }}
         roomId={roomId}
         roomName={roomName}
         members={members}

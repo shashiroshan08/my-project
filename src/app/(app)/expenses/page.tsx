@@ -9,7 +9,8 @@ import { isAuthConfigured } from "@/lib/env";
 
 export const dynamic = "force-dynamic";
 
-export default async function ExpensesPage() {
+export default async function ExpensesPage({ searchParams }: { searchParams: Promise<{ add?: string }> }) {
+  const params = await searchParams;
   const authConfigured = isAuthConfigured();
 
   if (authConfigured) {
@@ -35,6 +36,7 @@ export default async function ExpensesPage() {
       expenses={expenses}
       members={members}
       authConfigured={authConfigured}
+      initialAddOpen={params.add === "1"}
     />
   );
 }

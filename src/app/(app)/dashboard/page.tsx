@@ -157,6 +157,20 @@ export default async function DashboardPage() {
         }
       />
 
+      <section aria-label="Quick actions" className="grid grid-cols-3 gap-2 sm:gap-3">
+        {[
+          { href: "/expenses?add=1", icon: ReceiptIndianRupee, label: "Add expense" },
+          { href: openBillsHref, icon: CalendarClock, label: "Pay bills" },
+          { href: "/chores?tab=MINE", icon: ClipboardCheck, label: "My tasks" },
+        ].map(({ href, icon: Icon, label }) => (
+          <Link key={label} href={href}
+            className="flex min-h-20 flex-col items-center justify-center gap-2 rounded-xl border border-border bg-surface px-2 py-3 text-center text-xs font-semibold text-ink-900 hover:bg-surface-muted sm:text-sm">
+            <Icon className="h-5 w-5 text-accent-ink" aria-hidden="true" />
+            {label}
+          </Link>
+        ))}
+      </section>
+
       {/* KPI Row */}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Link href="/expenses/balances" className="group block rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-royal-500">
