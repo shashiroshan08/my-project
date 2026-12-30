@@ -23,6 +23,7 @@ import {
 import { parsePercentToBps, parseRupeesToPaise } from "@/lib/expenses/calc";
 import { formatINR, splitEquallyPaise } from "@/lib/money";
 import { cn } from "@/lib/utils";
+import { loadExpensePreset, presetKey, QUICK_EXPENSES, saveExpensePreset } from "@/lib/expenses/presets";
 
 interface ExpenseFormModalProps {
   open: boolean;
@@ -81,7 +82,7 @@ function getInitialPctMap(
 
 export function ExpenseFormModal(props: ExpenseFormModalProps) {
   if (!props.open) return null;
-  const formKey = `${props.roomId}:${props.initialExpense?.id ?? "new"}:${props.initialExpense?.title ?? ""}:${props.initialExpense?.amountPaise ?? 0}`;
+  const formKey = `${props.members.find((member) => member.isCurrentUser)?.userId ?? ""}:${props.roomId}:${props.initialExpense?.id ?? "new"}:${props.initialExpense?.title ?? ""}:${props.initialExpense?.amountPaise ?? 0}`;
   return <ExpenseFormModalInner key={formKey} {...props} />;
 }
 
@@ -95,19 +96,21 @@ function ExpenseFormModalInner({
 }: ExpenseFormModalProps) {
   const isEditing = Boolean(initialExpense);
   const currentUser = members.find((m) => m.isCurrentUser) ?? members[0];
+  const preferenceKey = presetKey(members.find((m) => m.isCurrentUser)?.userId, roomId);
+  const [lastPreset] = useState(() => isEditing ? null : loadExpensePreset(preferenceKey));
 
   const [title, setTitle] = useState(initialExpense?.title ?? "");
   const [amount, setAmount] = useState(
     initialExpense ? (initialExpense.amountPaise / 100).toFixed(2) : ""
   );
   const [category, setCategory] = useState<ExpenseCategoryValue>(
-    initialExpense?.category ?? "GROCERIES"
+    initialExpense?.category ?? lastPreset?.category ?? "GROCERIES"
   );
   const [paidByUserId, setPaidByUserId] = useState(
     initialExpense?.paidByUserId ?? currentUser?.userId ?? ""
   );
   const [splitType, setSplitType] = useState<SplitTypeValue>(
-    initialExpense?.splitType ?? "EQUAL"
+    initialExpense?.splitType ?? lastPreset?.splitType ?? "EQUAL"
   );
   const [incurredDate, setIncurredDate] = useState(
     initialExpense ? initialExpense.incurredAt.slice(0, 10) : getTodayIST()
@@ -197,6 +200,7 @@ function ExpenseFormModalInner({
       }
 
       if (!isEditing) {
+        saveExpensePreset(preferenceKey, { category, splitType });
         setTitle("");
         setAmount("");
         setNote("");
@@ -253,6 +257,19 @@ function ExpenseFormModalInner({
         )}
 
         <form onSubmit={handleSubmit} className="mt-4 space-y-4">
+          {!isEditing && (
+            <div className="space-y-2 rounded-xl border border-border bg-surface-muted p-3">
+              <p className="text-xs font-semibold text-ink-700">Quick add</p>
+              <div className="flex flex-wrap gap-2">
+                {QUICK_EXPENSES.map((preset) => (
+                  <Button key={preset.category} type="button" variant="outline" size="sm" className="min-h-11"
+                    onClick={() => { setCategory(preset.category); setTitle((value) => value.trim() ? value : preset.title); }}
+                    disabled={isPending}>{preset.title}</Button>
+                ))}
+              </div>
+              {lastPreset && <p className="text-xs text-ink-500">Last category and split method remembered. Check the amount and participants before saving.</p>}
+            </div>
+          )}
           <div>
             <Label htmlFor="exp-form-title">Description</Label>
             <Input
