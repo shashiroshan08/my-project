@@ -1,3 +1,4 @@
+import { observeApiRoute } from "@/lib/observability/api-timing";
 import { z } from "zod";
 import {
   enforceApiRateLimit,
@@ -17,28 +18,30 @@ const joinBodySchema = z.object({
 });
 
 export async function POST(request: Request) {
-  const auth = await requireApiSession();
-  if (auth.response) return auth.response;
+  return observeApiRoute("POST", "/api/v1/invites/join", async () => {
+    const auth = await requireApiSession();
+    if (auth.response) return auth.response;
 
-  // Tighter inviteJoin rate limit is also enforced inside joinRoomByInviteAction
-  const limited = await enforceApiRateLimit({
-    namespace: "api:v1:write",
-    identifier: auth.session.user.id,
-    rule: RATE_LIMIT_POLICIES.mobileApiWrite,
+    // Tighter inviteJoin rate limit is also enforced inside joinRoomByInviteAction
+    const limited = await enforceApiRateLimit({
+      namespace: "api:v1:write",
+      identifier: auth.session.user.id,
+      rule: RATE_LIMIT_POLICIES.mobileApiWrite,
+    });
+    if (limited) return limited;
+
+    const parsed = await parseJsonObject(request);
+    if (parsed.response) return parsed.response;
+
+    const validated = joinBodySchema.safeParse(parsed.body);
+    if (!validated.success) {
+      return jsonError(
+        validated.error.issues[0]?.message ?? "Invalid invite code.",
+        400
+      );
+    }
+
+    const result = await joinRoomByInviteAction(validated.data.code);
+    return toActionResponse(result);
   });
-  if (limited) return limited;
-
-  const parsed = await parseJsonObject(request);
-  if (parsed.response) return parsed.response;
-
-  const validated = joinBodySchema.safeParse(parsed.body);
-  if (!validated.success) {
-    return jsonError(
-      validated.error.issues[0]?.message ?? "Invalid invite code.",
-      400
-    );
-  }
-
-  const result = await joinRoomByInviteAction(validated.data.code);
-  return toActionResponse(result);
 }

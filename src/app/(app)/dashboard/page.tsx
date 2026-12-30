@@ -19,7 +19,6 @@ import { buttonVariants } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { MiniSpendChartLazy } from "@/features/analytics/components/mini-spend-chart-lazy";
 import {
-  dateToYmdIST,
   formatDateShortIST,
   getCurrentBillingMonthIST,
 } from "@/lib/bills/dates";
@@ -28,7 +27,7 @@ import { getRoomAnalyticsDTO } from "@/lib/dal/analytics";
 import { requireSession } from "@/lib/dal/auth";
 import { getRoomBillsDTO, getRoomOpenBillCounts } from "@/lib/dal/bills";
 import { getRoomChoresDTO } from "@/lib/dal/chores";
-import { getRoomBalancesDTO, getRoomExpensesDTO } from "@/lib/dal/expenses";
+import { getRoomBalancesDTO, getRoomExpensesDTO, getRoomMonthlyExpenseSummary } from "@/lib/dal/expenses";
 import { getCurrentProfileDTO } from "@/lib/dal/profile";
 import { getActiveRoomId, getUserRoomsDTO } from "@/lib/dal/rooms";
 import { isAuthConfigured } from "@/lib/env";
@@ -83,8 +82,9 @@ export default async function DashboardPage() {
   }
 
   const currentMonth = getCurrentBillingMonthIST();
-  const [expenses, balances, bills, openBillCounts, chores, analytics] = await Promise.all([
-    getRoomExpensesDTO(activeRoom.id),
+  const [expenses, monthlyExpenses, balances, bills, openBillCounts, chores, analytics] = await Promise.all([
+    getRoomExpensesDTO(activeRoom.id, 5),
+    getRoomMonthlyExpenseSummary(activeRoom.id, currentMonth),
     getRoomBalancesDTO(activeRoom.id),
     getRoomBillsDTO(activeRoom.id, currentMonth),
     getRoomOpenBillCounts(activeRoom.id),
@@ -92,11 +92,8 @@ export default async function DashboardPage() {
     getRoomAnalyticsDTO(activeRoom.id, "6m"),
   ]);
 
-  // Use IST calendar month so Dashboard matches Analytics around midnight IST boundaries
-  const monthExpenses = expenses.filter((e) =>
-    dateToYmdIST(new Date(e.incurredAt)).startsWith(currentMonth)
-  );
-  const spentThisMonthPaise = monthExpenses.reduce((s, e) => s + e.amountPaise, 0);
+  // Full monthly total and count are independent of the five recent displayed rows.
+  const spentThisMonthPaise = monthlyExpenses.totalPaise;
   const myBalancePaise =
     balances?.members.find((m) => m.isCurrentUser)?.balancePaise ?? 0;
 
@@ -222,7 +219,7 @@ export default async function DashboardPage() {
                 </div>
               ) : (
                 <p className="mt-1.5 text-xs text-ink-500">
-                  {monthExpenses.length} expenses this month
+                  {monthlyExpenses.count} expenses this month
                 </p>
               )}
             </CardContent>

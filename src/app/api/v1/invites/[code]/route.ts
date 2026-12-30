@@ -1,3 +1,4 @@
+import { observeApiRoute } from "@/lib/observability/api-timing";
 import {
   enforceApiRateLimit,
   jsonError,
@@ -19,23 +20,25 @@ export async function GET(
   request: Request,
   context: { params: Promise<{ code: string }> }
 ) {
-  if (!isAuthConfigured()) {
-    return jsonError("Service is not configured.", 503);
-  }
+  return observeApiRoute("GET", "/api/v1/invites/[code]", async () => {
+    if (!isAuthConfigured()) {
+      return jsonError("Service is not configured.", 503);
+    }
 
-  const limited = await enforceApiRateLimit({
-    namespace: "api:v1:invite-preview",
-    identifier: extractClientIp(request),
-    rule: RATE_LIMIT_POLICIES.mobileApiRead,
+    const limited = await enforceApiRateLimit({
+      namespace: "api:v1:invite-preview",
+      identifier: extractClientIp(request),
+      rule: RATE_LIMIT_POLICIES.mobileApiRead,
+    });
+    if (limited) return limited;
+
+    const { code: rawCode } = await context.params;
+    const code = validateResourceId(rawCode);
+    if (!code) {
+      return jsonError("Invalid invite code.", 400);
+    }
+
+    const preview = await getInvitePreviewDTO(code);
+    return jsonOk({ invite: preview });
   });
-  if (limited) return limited;
-
-  const { code: rawCode } = await context.params;
-  const code = validateResourceId(rawCode);
-  if (!code) {
-    return jsonError("Invalid invite code.", 400);
-  }
-
-  const preview = await getInvitePreviewDTO(code);
-  return jsonOk({ invite: preview });
 }

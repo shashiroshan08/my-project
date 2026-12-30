@@ -1,3 +1,4 @@
+import { observeApiRoute } from "@/lib/observability/api-timing";
 import { z } from "zod";
 import {
   enforceApiRateLimit,
@@ -18,28 +19,30 @@ const deleteBodySchema = z.object({
 });
 
 export async function POST(request: Request) {
-  const auth = await requireApiSession();
-  if (auth.response) return auth.response;
+  return observeApiRoute("POST", "/api/v1/profile/delete", async () => {
+    const auth = await requireApiSession();
+    if (auth.response) return auth.response;
 
-  // Tighter accountDelete rate limit is also enforced inside deleteAccountAction
-  const limited = await enforceApiRateLimit({
-    namespace: "api:v1:write",
-    identifier: auth.session.user.id,
-    rule: RATE_LIMIT_POLICIES.mobileApiWrite,
+    // Tighter accountDelete rate limit is also enforced inside deleteAccountAction
+    const limited = await enforceApiRateLimit({
+      namespace: "api:v1:write",
+      identifier: auth.session.user.id,
+      rule: RATE_LIMIT_POLICIES.mobileApiWrite,
+    });
+    if (limited) return limited;
+
+    const parsed = await parseJsonObject(request);
+    if (parsed.response) return parsed.response;
+
+    const validated = deleteBodySchema.safeParse(parsed.body);
+    if (!validated.success) {
+      return jsonError(
+        validated.error.issues[0]?.message ?? "Invalid account deletion payload.",
+        400
+      );
+    }
+
+    const result = await deleteAccountAction(validated.data);
+    return toActionResponse(result);
   });
-  if (limited) return limited;
-
-  const parsed = await parseJsonObject(request);
-  if (parsed.response) return parsed.response;
-
-  const validated = deleteBodySchema.safeParse(parsed.body);
-  if (!validated.success) {
-    return jsonError(
-      validated.error.issues[0]?.message ?? "Invalid account deletion payload.",
-      400
-    );
-  }
-
-  const result = await deleteAccountAction(validated.data);
-  return toActionResponse(result);
 }

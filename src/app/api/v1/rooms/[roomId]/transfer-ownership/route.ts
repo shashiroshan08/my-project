@@ -1,3 +1,4 @@
+import { observeApiRoute } from "@/lib/observability/api-timing";
 import { z } from "zod";
 import {
   enforceApiRateLimit,
@@ -21,34 +22,36 @@ export async function POST(
   request: Request,
   context: { params: Promise<{ roomId: string }> }
 ) {
-  const auth = await requireApiSession();
-  if (auth.response) return auth.response;
+  return observeApiRoute("POST", "/api/v1/rooms/[roomId]/transfer-ownership", async () => {
+    const auth = await requireApiSession();
+    if (auth.response) return auth.response;
 
-  const limited = await enforceApiRateLimit({
-    namespace: "api:v1:write",
-    identifier: auth.session.user.id,
-    rule: RATE_LIMIT_POLICIES.mobileApiWrite,
-  });
-  if (limited) return limited;
+    const limited = await enforceApiRateLimit({
+      namespace: "api:v1:write",
+      identifier: auth.session.user.id,
+      rule: RATE_LIMIT_POLICIES.mobileApiWrite,
+    });
+    if (limited) return limited;
 
-  const { roomId } = await context.params;
-  const member = await requireApiRoomMembership(auth.session.user.id, roomId);
-  if (member.response) return member.response;
+    const { roomId } = await context.params;
+    const member = await requireApiRoomMembership(auth.session.user.id, roomId);
+    if (member.response) return member.response;
 
-  const parsed = await parseJsonObject(request);
-  if (parsed.response) return parsed.response;
+    const parsed = await parseJsonObject(request);
+    if (parsed.response) return parsed.response;
 
-  const validated = transferBodySchema.safeParse(parsed.body);
-  if (!validated.success) {
-    return jsonError(
-      validated.error.issues[0]?.message ?? "Invalid targetUserId.",
-      400
+    const validated = transferBodySchema.safeParse(parsed.body);
+    if (!validated.success) {
+      return jsonError(
+        validated.error.issues[0]?.message ?? "Invalid targetUserId.",
+        400
+      );
+    }
+
+    const result = await transferOwnershipAction(
+      member.membership.roomId,
+      validated.data.targetUserId
     );
-  }
-
-  const result = await transferOwnershipAction(
-    member.membership.roomId,
-    validated.data.targetUserId
-  );
-  return toActionResponse(result);
+    return toActionResponse(result);
+  });
 }

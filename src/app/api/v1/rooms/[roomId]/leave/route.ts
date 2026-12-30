@@ -1,3 +1,4 @@
+import { observeApiRoute } from "@/lib/observability/api-timing";
 import {
   enforceApiRateLimit,
   requireApiRoomMembership,
@@ -14,20 +15,22 @@ export async function POST(
   _request: Request,
   context: { params: Promise<{ roomId: string }> }
 ) {
-  const auth = await requireApiSession();
-  if (auth.response) return auth.response;
+  return observeApiRoute("POST", "/api/v1/rooms/[roomId]/leave", async () => {
+    const auth = await requireApiSession();
+    if (auth.response) return auth.response;
 
-  const limited = await enforceApiRateLimit({
-    namespace: "api:v1:write",
-    identifier: auth.session.user.id,
-    rule: RATE_LIMIT_POLICIES.mobileApiWrite,
+    const limited = await enforceApiRateLimit({
+      namespace: "api:v1:write",
+      identifier: auth.session.user.id,
+      rule: RATE_LIMIT_POLICIES.mobileApiWrite,
+    });
+    if (limited) return limited;
+
+    const { roomId } = await context.params;
+    const member = await requireApiRoomMembership(auth.session.user.id, roomId);
+    if (member.response) return member.response;
+
+    const result = await leaveRoomAction(member.membership.roomId);
+    return toActionResponse(result);
   });
-  if (limited) return limited;
-
-  const { roomId } = await context.params;
-  const member = await requireApiRoomMembership(auth.session.user.id, roomId);
-  if (member.response) return member.response;
-
-  const result = await leaveRoomAction(member.membership.roomId);
-  return toActionResponse(result);
 }

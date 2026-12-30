@@ -1,3 +1,4 @@
+import { observeApiRoute } from "@/lib/observability/api-timing";
 import {
   enforceApiRateLimit,
   jsonError,
@@ -23,98 +24,104 @@ export async function GET(
   _request: Request,
   context: { params: Promise<{ expenseId: string }> }
 ) {
-  const auth = await requireApiSession();
-  if (auth.response) return auth.response;
+  return observeApiRoute("GET", "/api/v1/expenses/[expenseId]", async () => {
+    const auth = await requireApiSession();
+    if (auth.response) return auth.response;
 
-  const limited = await enforceApiRateLimit({
-    namespace: "api:v1:read",
-    identifier: auth.session.user.id,
-    rule: RATE_LIMIT_POLICIES.mobileApiRead,
+    const limited = await enforceApiRateLimit({
+      namespace: "api:v1:read",
+      identifier: auth.session.user.id,
+      rule: RATE_LIMIT_POLICIES.mobileApiRead,
+    });
+    if (limited) return limited;
+
+    const { expenseId: rawExpenseId } = await context.params;
+    const expenseId = validateResourceId(rawExpenseId);
+    if (!expenseId) {
+      return jsonError("Invalid expenseId.", 400);
+    }
+
+    // DAL enforces requireRoomMember(session.user.id, row.roomId)
+    const expense = await getExpenseDetailDTO(expenseId);
+    if (!expense) {
+      return jsonError("Expense not found.", 404);
+    }
+
+    return jsonOk({ expense });
   });
-  if (limited) return limited;
-
-  const { expenseId: rawExpenseId } = await context.params;
-  const expenseId = validateResourceId(rawExpenseId);
-  if (!expenseId) {
-    return jsonError("Invalid expenseId.", 400);
-  }
-
-  // DAL enforces requireRoomMember(session.user.id, row.roomId)
-  const expense = await getExpenseDetailDTO(expenseId);
-  if (!expense) {
-    return jsonError("Expense not found.", 404);
-  }
-
-  return jsonOk({ expense });
 }
 
 export async function PATCH(
   request: Request,
   context: { params: Promise<{ expenseId: string }> }
 ) {
-  const auth = await requireApiSession();
-  if (auth.response) return auth.response;
+  return observeApiRoute("PATCH", "/api/v1/expenses/[expenseId]", async () => {
+    const auth = await requireApiSession();
+    if (auth.response) return auth.response;
 
-  const limited = await enforceApiRateLimit({
-    namespace: "api:v1:write",
-    identifier: auth.session.user.id,
-    rule: RATE_LIMIT_POLICIES.mobileApiWrite,
+    const limited = await enforceApiRateLimit({
+      namespace: "api:v1:write",
+      identifier: auth.session.user.id,
+      rule: RATE_LIMIT_POLICIES.mobileApiWrite,
+    });
+    if (limited) return limited;
+
+    const { expenseId: rawExpenseId } = await context.params;
+    const expenseId = validateResourceId(rawExpenseId);
+    if (!expenseId) {
+      return jsonError("Invalid expenseId.", 400);
+    }
+
+    const parsed = await parseJsonObject(request);
+    if (parsed.response) return parsed.response;
+
+    const roomId = typeof parsed.body.roomId === "string" ? parsed.body.roomId : "";
+    const member = await requireApiRoomMembership(auth.session.user.id, roomId);
+    if (member.response) return member.response;
+
+    const result = await updateExpenseAction({
+      ...(parsed.body as unknown as UpdateExpenseInput),
+      roomId: member.membership.roomId,
+      expenseId,
+    });
+    return toActionResponse(result);
   });
-  if (limited) return limited;
-
-  const { expenseId: rawExpenseId } = await context.params;
-  const expenseId = validateResourceId(rawExpenseId);
-  if (!expenseId) {
-    return jsonError("Invalid expenseId.", 400);
-  }
-
-  const parsed = await parseJsonObject(request);
-  if (parsed.response) return parsed.response;
-
-  const roomId = typeof parsed.body.roomId === "string" ? parsed.body.roomId : "";
-  const member = await requireApiRoomMembership(auth.session.user.id, roomId);
-  if (member.response) return member.response;
-
-  const result = await updateExpenseAction({
-    ...(parsed.body as unknown as UpdateExpenseInput),
-    roomId: member.membership.roomId,
-    expenseId,
-  });
-  return toActionResponse(result);
 }
 
 export async function DELETE(
   request: Request,
   context: { params: Promise<{ expenseId: string }> }
 ) {
-  const auth = await requireApiSession();
-  if (auth.response) return auth.response;
+  return observeApiRoute("DELETE", "/api/v1/expenses/[expenseId]", async () => {
+    const auth = await requireApiSession();
+    if (auth.response) return auth.response;
 
-  const limited = await enforceApiRateLimit({
-    namespace: "api:v1:write",
-    identifier: auth.session.user.id,
-    rule: RATE_LIMIT_POLICIES.mobileApiWrite,
-  });
-  if (limited) return limited;
+    const limited = await enforceApiRateLimit({
+      namespace: "api:v1:write",
+      identifier: auth.session.user.id,
+      rule: RATE_LIMIT_POLICIES.mobileApiWrite,
+    });
+    if (limited) return limited;
 
-  const { expenseId: rawExpenseId } = await context.params;
-  const expenseId = validateResourceId(rawExpenseId);
-  if (!expenseId) {
-    return jsonError("Invalid expenseId.", 400);
-  }
-
-  const { searchParams } = new URL(request.url);
-  let roomId = searchParams.get("roomId") ?? "";
-  if (!roomId) {
-    const parsed = await parseJsonObject(request).catch(() => null);
-    if (parsed && !parsed.response && typeof parsed.body.roomId === "string") {
-      roomId = parsed.body.roomId;
+    const { expenseId: rawExpenseId } = await context.params;
+    const expenseId = validateResourceId(rawExpenseId);
+    if (!expenseId) {
+      return jsonError("Invalid expenseId.", 400);
     }
-  }
 
-  const member = await requireApiRoomMembership(auth.session.user.id, roomId);
-  if (member.response) return member.response;
+    const { searchParams } = new URL(request.url);
+    let roomId = searchParams.get("roomId") ?? "";
+    if (!roomId) {
+      const parsed = await parseJsonObject(request).catch(() => null);
+      if (parsed && !parsed.response && typeof parsed.body.roomId === "string") {
+        roomId = parsed.body.roomId;
+      }
+    }
 
-  const result = await deleteExpenseAction(member.membership.roomId, expenseId);
-  return toActionResponse(result);
+    const member = await requireApiRoomMembership(auth.session.user.id, roomId);
+    if (member.response) return member.response;
+
+    const result = await deleteExpenseAction(member.membership.roomId, expenseId);
+    return toActionResponse(result);
+  });
 }

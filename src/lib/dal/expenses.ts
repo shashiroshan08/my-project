@@ -1,10 +1,11 @@
 import "server-only";
 import { cache } from "react";
-import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNull, lt, sql } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
 import { getCurrentSession } from "@/lib/dal/auth";
 import { requireRoomMember } from "@/lib/dal/rooms";
 import { isAuthConfigured } from "@/lib/env";
+import { getBillingMonthBoundsIST } from "@/lib/bills/dates";
 import {
   computeNetBalancesPaise,
   simplifyDebtsPaise,
@@ -182,7 +183,7 @@ export const getRoomMembersForExpenses = cache(
 );
 
 export const getRoomExpensesDTO = cache(
-  async (roomId: string): Promise<ExpenseListItemDTO[]> => {
+  async (roomId: string, recentLimit?: number): Promise<ExpenseListItemDTO[]> => {
     if (!isAuthConfigured()) return [];
     const session = await getCurrentSession();
     if (!session) return [];
@@ -191,7 +192,7 @@ export const getRoomExpensesDTO = cache(
     if (!membership) return [];
 
     const db = getDb();
-    const expenseRows = await db
+    const expenseQuery = db
       .select({
         id: schema.expenses.id,
         roomId: schema.expenses.roomId,
@@ -213,6 +214,11 @@ export const getRoomExpensesDTO = cache(
         and(eq(schema.expenses.roomId, roomId), isNull(schema.expenses.deletedAt))
       )
       .orderBy(desc(schema.expenses.incurredAt), desc(schema.expenses.createdAt));
+
+    // Dashboard asks for five recent entries only; full expense list/API keeps its existing contract.
+    const expenseRows = recentLimit === undefined
+      ? await expenseQuery
+      : await expenseQuery.limit(Math.min(100, Math.max(1, Math.trunc(recentLimit))));
 
     if (expenseRows.length === 0) return [];
 
@@ -272,6 +278,33 @@ export const getRoomExpensesDTO = cache(
         canModify,
       };
     });
+  }
+);
+
+/** Aggregate the complete monthly total directly in PostgreSQL, without returning all expenses. */
+export const getRoomMonthlyExpenseSummary = cache(
+  async (roomId: string, month: string): Promise<{ totalPaise: number; count: number }> => {
+    const empty = { totalPaise: 0, count: 0 };
+    if (!isAuthConfigured()) return empty;
+    const session = await getCurrentSession();
+    if (!session) return empty;
+    const membership = await requireRoomMember(session.user.id, roomId);
+    if (!membership) return empty;
+    const { start, end } = getBillingMonthBoundsIST(month);
+    const db = getDb();
+    const [summary] = await db
+      .select({
+        totalPaise: sql<number>`coalesce(sum(${schema.expenses.amountPaise}), 0)`.mapWith(Number),
+        count: sql<number>`count(*)`.mapWith(Number),
+      })
+      .from(schema.expenses)
+      .where(and(
+        eq(schema.expenses.roomId, roomId),
+        isNull(schema.expenses.deletedAt),
+        gte(schema.expenses.incurredAt, start),
+        lt(schema.expenses.incurredAt, end)
+      ));
+    return summary ?? empty;
   }
 );
 

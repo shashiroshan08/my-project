@@ -1,3 +1,4 @@
+import { observeApiRoute } from "@/lib/observability/api-timing";
 import {
   enforceApiRateLimit,
   jsonError,
@@ -18,33 +19,35 @@ export async function POST(
   request: Request,
   context: { params: Promise<{ cycleId: string }> }
 ) {
-  const auth = await requireApiSession();
-  if (auth.response) return auth.response;
+  return observeApiRoute("POST", "/api/v1/bill-cycles/[cycleId]/pay", async () => {
+    const auth = await requireApiSession();
+    if (auth.response) return auth.response;
 
-  const limited = await enforceApiRateLimit({
-    namespace: "api:v1:write",
-    identifier: auth.session.user.id,
-    rule: RATE_LIMIT_POLICIES.mobileApiWrite,
+    const limited = await enforceApiRateLimit({
+      namespace: "api:v1:write",
+      identifier: auth.session.user.id,
+      rule: RATE_LIMIT_POLICIES.mobileApiWrite,
+    });
+    if (limited) return limited;
+
+    const { cycleId: rawCycleId } = await context.params;
+    const cycleId = validateResourceId(rawCycleId);
+    if (!cycleId) {
+      return jsonError("Invalid cycleId.", 400);
+    }
+
+    const parsed = await parseJsonObject(request);
+    if (parsed.response) return parsed.response;
+
+    const roomId = typeof parsed.body.roomId === "string" ? parsed.body.roomId : "";
+    const member = await requireApiRoomMembership(auth.session.user.id, roomId);
+    if (member.response) return member.response;
+
+    const result = await payBillCycleAction({
+      ...(parsed.body as unknown as PayBillCycleInput),
+      roomId: member.membership.roomId,
+      cycleId,
+    });
+    return toActionResponse(result);
   });
-  if (limited) return limited;
-
-  const { cycleId: rawCycleId } = await context.params;
-  const cycleId = validateResourceId(rawCycleId);
-  if (!cycleId) {
-    return jsonError("Invalid cycleId.", 400);
-  }
-
-  const parsed = await parseJsonObject(request);
-  if (parsed.response) return parsed.response;
-
-  const roomId = typeof parsed.body.roomId === "string" ? parsed.body.roomId : "";
-  const member = await requireApiRoomMembership(auth.session.user.id, roomId);
-  if (member.response) return member.response;
-
-  const result = await payBillCycleAction({
-    ...(parsed.body as unknown as PayBillCycleInput),
-    roomId: member.membership.roomId,
-    cycleId,
-  });
-  return toActionResponse(result);
 }

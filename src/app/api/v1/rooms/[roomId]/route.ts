@@ -1,3 +1,4 @@
+import { observeApiRoute } from "@/lib/observability/api-timing";
 import {
   enforceApiRateLimit,
   jsonError,
@@ -22,74 +23,80 @@ export async function GET(
   _request: Request,
   context: { params: Promise<{ roomId: string }> }
 ) {
-  const auth = await requireApiSession();
-  if (auth.response) return auth.response;
+  return observeApiRoute("GET", "/api/v1/rooms/[roomId]", async () => {
+    const auth = await requireApiSession();
+    if (auth.response) return auth.response;
 
-  const limited = await enforceApiRateLimit({
-    namespace: "api:v1:read",
-    identifier: auth.session.user.id,
-    rule: RATE_LIMIT_POLICIES.mobileApiRead,
+    const limited = await enforceApiRateLimit({
+      namespace: "api:v1:read",
+      identifier: auth.session.user.id,
+      rule: RATE_LIMIT_POLICIES.mobileApiRead,
+    });
+    if (limited) return limited;
+
+    const { roomId } = await context.params;
+    const member = await requireApiRoomMembership(auth.session.user.id, roomId);
+    if (member.response) return member.response;
+
+    const room = await getRoomDetailDTO(member.membership.roomId);
+    if (!room) {
+      return jsonError("Room not found.", 404);
+    }
+
+    return jsonOk({ room });
   });
-  if (limited) return limited;
-
-  const { roomId } = await context.params;
-  const member = await requireApiRoomMembership(auth.session.user.id, roomId);
-  if (member.response) return member.response;
-
-  const room = await getRoomDetailDTO(member.membership.roomId);
-  if (!room) {
-    return jsonError("Room not found.", 404);
-  }
-
-  return jsonOk({ room });
 }
 
 export async function PATCH(
   request: Request,
   context: { params: Promise<{ roomId: string }> }
 ) {
-  const auth = await requireApiSession();
-  if (auth.response) return auth.response;
+  return observeApiRoute("PATCH", "/api/v1/rooms/[roomId]", async () => {
+    const auth = await requireApiSession();
+    if (auth.response) return auth.response;
 
-  const limited = await enforceApiRateLimit({
-    namespace: "api:v1:write",
-    identifier: auth.session.user.id,
-    rule: RATE_LIMIT_POLICIES.mobileApiWrite,
+    const limited = await enforceApiRateLimit({
+      namespace: "api:v1:write",
+      identifier: auth.session.user.id,
+      rule: RATE_LIMIT_POLICIES.mobileApiWrite,
+    });
+    if (limited) return limited;
+
+    const { roomId } = await context.params;
+    const member = await requireApiRoomMembership(auth.session.user.id, roomId);
+    if (member.response) return member.response;
+
+    const parsed = await parseJsonObject(request);
+    if (parsed.response) return parsed.response;
+
+    const result = await updateRoomAction({
+      ...(parsed.body as unknown as UpdateRoomInput),
+      roomId: member.membership.roomId,
+    });
+    return toActionResponse(result);
   });
-  if (limited) return limited;
-
-  const { roomId } = await context.params;
-  const member = await requireApiRoomMembership(auth.session.user.id, roomId);
-  if (member.response) return member.response;
-
-  const parsed = await parseJsonObject(request);
-  if (parsed.response) return parsed.response;
-
-  const result = await updateRoomAction({
-    ...(parsed.body as unknown as UpdateRoomInput),
-    roomId: member.membership.roomId,
-  });
-  return toActionResponse(result);
 }
 
 export async function DELETE(
   _request: Request,
   context: { params: Promise<{ roomId: string }> }
 ) {
-  const auth = await requireApiSession();
-  if (auth.response) return auth.response;
+  return observeApiRoute("DELETE", "/api/v1/rooms/[roomId]", async () => {
+    const auth = await requireApiSession();
+    if (auth.response) return auth.response;
 
-  const limited = await enforceApiRateLimit({
-    namespace: "api:v1:write",
-    identifier: auth.session.user.id,
-    rule: RATE_LIMIT_POLICIES.mobileApiWrite,
+    const limited = await enforceApiRateLimit({
+      namespace: "api:v1:write",
+      identifier: auth.session.user.id,
+      rule: RATE_LIMIT_POLICIES.mobileApiWrite,
+    });
+    if (limited) return limited;
+
+    const { roomId } = await context.params;
+    const member = await requireApiRoomMembership(auth.session.user.id, roomId);
+    if (member.response) return member.response;
+
+    const result = await archiveRoomAction(member.membership.roomId);
+    return toActionResponse(result);
   });
-  if (limited) return limited;
-
-  const { roomId } = await context.params;
-  const member = await requireApiRoomMembership(auth.session.user.id, roomId);
-  if (member.response) return member.response;
-
-  const result = await archiveRoomAction(member.membership.roomId);
-  return toActionResponse(result);
 }

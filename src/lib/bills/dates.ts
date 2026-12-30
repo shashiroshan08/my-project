@@ -93,6 +93,15 @@ export function shiftBillingMonth(billingMonth: string, deltaMonths: number): st
   return `${y}-${m}`;
 }
 
+/** Half-open UTC bounds for the IST calendar month; safe at month/year boundaries. */
+export function getBillingMonthBoundsIST(month: string): { start: Date; end: Date } {
+  if (!isValidBillingMonth(month)) throw new Error("Invalid billing month");
+  return {
+    start: new Date(`${month}-01T00:00:00+05:30`),
+    end: new Date(`${shiftBillingMonth(month, 1)}-01T00:00:00+05:30`),
+  };
+}
+
 export function formatBillingMonthLabel(billingMonth: string): string {
   const [yStr, mStr] = billingMonth.split("-");
   const date = new Date(Date.UTC(Number(yStr), Number(mStr) - 1, 1));

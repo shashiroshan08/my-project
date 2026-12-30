@@ -1,3 +1,4 @@
+import { observeApiRoute } from "@/lib/observability/api-timing";
 import {
   enforceApiRateLimit,
   jsonError,
@@ -16,27 +17,29 @@ export async function GET(
   request: Request,
   context: { params: Promise<{ roomId: string }> }
 ) {
-  const auth = await requireApiSession();
-  if (auth.response) return auth.response;
+  return observeApiRoute("GET", "/api/v1/rooms/[roomId]/analytics", async () => {
+    const auth = await requireApiSession();
+    if (auth.response) return auth.response;
 
-  const limited = await enforceApiRateLimit({
-    namespace: "api:v1:read",
-    identifier: auth.session.user.id,
-    rule: RATE_LIMIT_POLICIES.mobileApiRead,
+    const limited = await enforceApiRateLimit({
+      namespace: "api:v1:read",
+      identifier: auth.session.user.id,
+      rule: RATE_LIMIT_POLICIES.mobileApiRead,
+    });
+    if (limited) return limited;
+
+    const { roomId } = await context.params;
+    const member = await requireApiRoomMembership(auth.session.user.id, roomId);
+    if (member.response) return member.response;
+
+    const { searchParams } = new URL(request.url);
+    const period = parseAnalyticsPeriod(searchParams.get("period"));
+
+    const analytics = await getRoomAnalyticsDTO(member.membership.roomId, period);
+    if (!analytics) {
+      return jsonError("Analytics not found.", 404);
+    }
+
+    return jsonOk({ analytics });
   });
-  if (limited) return limited;
-
-  const { roomId } = await context.params;
-  const member = await requireApiRoomMembership(auth.session.user.id, roomId);
-  if (member.response) return member.response;
-
-  const { searchParams } = new URL(request.url);
-  const period = parseAnalyticsPeriod(searchParams.get("period"));
-
-  const analytics = await getRoomAnalyticsDTO(member.membership.roomId, period);
-  if (!analytics) {
-    return jsonError("Analytics not found.", 404);
-  }
-
-  return jsonOk({ analytics });
 }
