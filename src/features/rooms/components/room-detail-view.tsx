@@ -51,6 +51,8 @@ import {
 } from "@/features/rooms/schemas";
 import type { RoomDetailDTO } from "@/lib/dal/rooms";
 import { formatINR } from "@/lib/money";
+import { HouseholdTools } from "./household-tools";
+import { HouseholdCalculators } from "./household-calculators";
 
 function formatIST(iso: string): string {
   const date = new Date(iso);
@@ -395,6 +397,9 @@ export function RoomDetailView({ room }: { room: RoomDetailDTO }) {
           </div>
         </CardContent>
       </Card>
+
+      <HouseholdCalculators key={room.id} members={room.members} />
+      <HouseholdTools key={room.id+":"+room.members.find(m=>m.isCurrentUser)?.userId} room={room} />
 
       <div className="grid gap-6 lg:grid-cols-12">
         {/* Members Roster */}

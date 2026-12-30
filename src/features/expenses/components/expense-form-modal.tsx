@@ -32,6 +32,7 @@ interface ExpenseFormModalProps {
   roomName: string;
   members: ExpenseMemberOptionDTO[];
   initialExpense?: ExpenseDetailDTO;
+  groceryItem?: {id:string;title:string};
 }
 
 function getTodayIST(): string {
@@ -82,7 +83,7 @@ function getInitialPctMap(
 
 export function ExpenseFormModal(props: ExpenseFormModalProps) {
   if (!props.open) return null;
-  const formKey = `${props.members.find((member) => member.isCurrentUser)?.userId ?? ""}:${props.roomId}:${props.initialExpense?.id ?? "new"}:${props.initialExpense?.title ?? ""}:${props.initialExpense?.amountPaise ?? 0}`;
+  const formKey = `${props.members.find((member) => member.isCurrentUser)?.userId ?? ""}:${props.roomId}:${props.initialExpense?.id ?? props.groceryItem?.id ?? "new"}:${props.initialExpense?.title ?? props.groceryItem?.title ?? ""}:${props.initialExpense?.amountPaise ?? 0}`;
   return <ExpenseFormModalInner key={formKey} {...props} />;
 }
 
@@ -93,18 +94,19 @@ function ExpenseFormModalInner({
   roomName,
   members,
   initialExpense,
+  groceryItem,
 }: ExpenseFormModalProps) {
   const isEditing = Boolean(initialExpense);
   const currentUser = members.find((m) => m.isCurrentUser) ?? members[0];
   const preferenceKey = presetKey(members.find((m) => m.isCurrentUser)?.userId, roomId);
   const [lastPreset] = useState(() => isEditing ? null : loadExpensePreset(preferenceKey));
 
-  const [title, setTitle] = useState(initialExpense?.title ?? "");
+  const [title, setTitle] = useState(initialExpense?.title ?? groceryItem?.title ?? "");
   const [amount, setAmount] = useState(
     initialExpense ? (initialExpense.amountPaise / 100).toFixed(2) : ""
   );
   const [category, setCategory] = useState<ExpenseCategoryValue>(
-    initialExpense?.category ?? lastPreset?.category ?? "GROCERIES"
+    initialExpense?.category ?? (groceryItem ? "GROCERIES" : lastPreset?.category ?? "GROCERIES")
   );
   const [paidByUserId, setPaidByUserId] = useState(
     initialExpense?.paidByUserId ?? currentUser?.userId ?? ""
@@ -173,6 +175,8 @@ function ExpenseFormModalInner({
     const payload = {
       roomId,
       requestKey: isEditing ? undefined : requestKey.current ?? undefined,
+      groceryItemId: isEditing ? undefined : groceryItem?.id,
+      expectedCreatorUserId: currentUser?.userId,
       title,
       category,
       amountRupees: amount,
@@ -273,7 +277,8 @@ function ExpenseFormModalInner({
         )}
 
         <form onSubmit={handleSubmit} className="mt-4 space-y-4">
-          {!isEditing && (
+          {groceryItem && <p className="text-sm text-ink-600">Record the actual purchase amount and split. This grocery item can be converted only once.</p>}
+          {!isEditing && !groceryItem && (
             <div className="space-y-2 rounded-xl border border-border bg-surface-muted p-3">
               <p className="text-xs font-semibold text-ink-700">Quick add</p>
               <div className="flex flex-wrap gap-2">
@@ -326,6 +331,7 @@ function ExpenseFormModalInner({
               <Label htmlFor="exp-form-category">Category</Label>
               <Select
                 id="exp-form-category"
+                disabled={Boolean(groceryItem)}
                 value={category}
                 onChange={(e) => setCategory(e.target.value as ExpenseCategoryValue)}
               >

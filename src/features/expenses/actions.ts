@@ -135,6 +135,7 @@ export async function createExpenseAction(
   }
 
   const data = parsed.data;
+  if (data.groceryItemId && (!data.requestKey || data.category !== "GROCERIES")) return {ok:false,message:"Grocery conversion requires a grocery expense and a stable request key."};
   // Reject a queued write if the device switched to another account mid-sync.
   if (data.expectedCreatorUserId && data.expectedCreatorUserId !== session.user.id) {
     return { ok: false, message: "This expense belongs to a different account. Sign in to the original account before syncing." };
@@ -182,6 +183,15 @@ export async function createExpenseAction(
   try {
     const db = getDb();
     const outcome = await db.transaction(async (tx) => {
+      // Lock the checklist item until its linked expense and splits commit together.
+      if (data.groceryItemId) {
+        const [item] = await tx.select().from(schema.groceryItems).where(and(
+          eq(schema.groceryItems.id, data.groceryItemId), eq(schema.groceryItems.roomId,data.roomId)
+        )).for("update").limit(1);
+        if (!item || (item.status !== "PURCHASED" && !(item.status === "CONVERTED" && item.convertedExpenseId === expenseId))) {
+          return {error:"Grocery item is not purchased or was already converted."};
+        }
+      }
       // Verify payer and EVERY split participant actually belong to this room
       const validMembers = await tx
         .select({ userId: schema.roomMembers.userId })
@@ -231,6 +241,10 @@ export async function createExpenseAction(
           splitType: data.splitType, incurredAt, note: data.note || null, splits: computed.splits,
         });
         if (!same) return { error: "This request was already saved with different details. Review expenses before adding another." };
+        if(data.groceryItemId) {
+          const [linked]=await tx.select({convertedExpenseId:schema.groceryItems.convertedExpenseId}).from(schema.groceryItems).where(eq(schema.groceryItems.id,data.groceryItemId)).limit(1);
+          if(linked?.convertedExpenseId!==expenseId)return {error:"This request belongs to another expense."};
+        }
         return { expenseId };
       }
 
@@ -245,6 +259,9 @@ export async function createExpenseAction(
         }))
       );
 
+      if(data.groceryItemId) {
+        await tx.update(schema.groceryItems).set({status:"CONVERTED",convertedExpenseId:expenseId,updatedAt:now}).where(and(eq(schema.groceryItems.id,data.groceryItemId),eq(schema.groceryItems.roomId,data.roomId)));
+      }
       await tx.insert(schema.activityLogs).values({
         id: randomUUID(),
         roomId: data.roomId,

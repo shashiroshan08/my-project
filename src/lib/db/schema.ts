@@ -665,3 +665,43 @@ export type ChoreOccurrenceRow = typeof choreOccurrences.$inferSelect;
 export type AssistantThreadRow = typeof assistantThreads.$inferSelect;
 export type AssistantMessageRow = typeof assistantMessages.$inferSelect;
 export type RateLimitRow = typeof rateLimit.$inferSelect;
+
+// Optional household tools: independent records, never part of expense/settlement balances.
+export const depositAccounts = pgTable("deposit_accounts", {
+  id: text("id").primaryKey(),
+  roomId: text("room_id").notNull().references(() => rooms.id, {onDelete:"cascade"}),
+  memberUserId: text("member_user_id").references(() => user.id, {onDelete:"set null"}),
+  createdAt: timestamp("created_at",{withTimezone:true}).notNull().defaultNow(),
+}, t=>[uniqueIndex("deposit_room_member_idx").on(t.roomId,t.memberUserId)]);
+export const depositEntries = pgTable("deposit_entries", {
+  id: text("id").primaryKey(),
+  accountId: text("account_id").notNull().references(()=>depositAccounts.id,{onDelete:"cascade"}),
+  kind: text("kind").notNull().$type<"DEPOSIT"|"DEDUCTION"|"REFUND">(),
+  amountPaise: integer("amount_paise").notNull(),
+  note: text("note").notNull(),
+  actorUserId: text("actor_user_id").references(()=>user.id,{onDelete:"set null"}),
+  createdAt: timestamp("created_at",{withTimezone:true}).notNull().defaultNow(),
+},t=>[index("deposit_entries_account_idx").on(t.accountId,t.createdAt)]);
+export const groceryItems = pgTable("grocery_items", {
+  id: text("id").primaryKey(),
+  roomId: text("room_id").notNull().references(()=>rooms.id,{onDelete:"cascade"}),
+  title: text("title").notNull(),
+  quantity: text("quantity").notNull().default(""),
+  status: text("status").notNull().$type<"OPEN"|"PURCHASED"|"CONVERTED"|"REMOVED">().default("OPEN"),
+  convertedExpenseId: text("converted_expense_id").references(()=>expenses.id,{onDelete:"set null"}),
+  createdByUserId: text("created_by_user_id").references(()=>user.id,{onDelete:"set null"}),
+  createdAt: timestamp("created_at",{withTimezone:true}).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at",{withTimezone:true}).notNull().defaultNow(),
+},t=>[index("grocery_room_status_idx").on(t.roomId,t.status,t.createdAt)]);
+export const meterReadings = pgTable("meter_readings", {
+  id: text("id").primaryKey(),
+  roomId: text("room_id").notNull().references(()=>rooms.id,{onDelete:"cascade"}),
+  readingDate: text("reading_date").notNull(),
+  previousMilli: integer("previous_milli").notNull(),
+  currentMilli: integer("current_milli").notNull(),
+  tariffPaise: integer("tariff_paise").notNull(),
+  fixedPaise: integer("fixed_paise").notNull(),
+  totalPaise: integer("total_paise").notNull(),
+  actorUserId: text("actor_user_id").references(()=>user.id,{onDelete:"set null"}),
+  createdAt: timestamp("created_at",{withTimezone:true}).notNull().defaultNow(),
+},t=>[index("meter_room_date_idx").on(t.roomId,t.readingDate,t.createdAt)]);

@@ -150,7 +150,7 @@ describe("/api/v1 security invariants & auth compatibility", () => {
   it("enforces runtime, dynamic, rate limiting, and session checks on every /api/v1 route", () => {
     const apiV1Dir = join(process.cwd(), "src", "app", "api", "v1");
     const routeFiles = collectRouteFiles(apiV1Dir);
-    expect(routeFiles.length).toBe(35);
+    expect(routeFiles.length).toBe(36);
 
     for (const file of routeFiles) {
       const content = readFileSync(file, "utf8");
