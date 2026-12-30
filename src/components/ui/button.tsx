@@ -16,7 +16,7 @@ const variantClasses: Record<ButtonVariant, string> = {
     "bg-sky-soft-50 text-accent-strong hover:bg-accent-surface-strong border border-accent-border",
   navy: "bg-navy-900 text-white hover:bg-navy-800 shadow-sm",
   outline:
-    "bg-surface text-ink-900 border border-border hover:border-border-strong hover:bg-surface-muted",
+    "bg-surface text-ink-900 border border-control-border hover:border-border-strong hover:bg-surface-muted",
   ghost: "bg-transparent text-ink-700 hover:bg-surface-subtle hover:text-ink-900",
   danger: "bg-danger-50 text-danger-ink border border-danger-100 hover:bg-danger-100",
 };

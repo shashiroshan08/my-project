@@ -30,6 +30,7 @@
   --color-surface-subtle: #f1f5f9;
   --color-border: #e6eaf1;
   --color-border-strong: #cbd5e1;
+  --color-control-border: #8291a5;
 
   --color-ink-900: #0f172a;
   --color-ink-700: #334155;
@@ -155,6 +156,7 @@ aside.bg-navy-900 :focus-visible {
   --color-surface-subtle: #1b2c46;
   --color-border: #293c55;
   --color-border-strong: #455b76;
+  --color-control-border: #607895;
   --color-ink-900: #f1f5ff;
   --color-ink-700: #d3def1;
   --color-ink-600: #b9c8dd;

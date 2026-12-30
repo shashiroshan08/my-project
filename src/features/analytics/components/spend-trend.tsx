@@ -1,13 +1,24 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { AnalyticsSeriesPoint } from "@/lib/dal/analytics";
 import { formatINR } from "@/lib/money";
 import { cn } from "@/lib/utils";
 
 export function SpendTrend({ series, compact = false }: { series: AnalyticsSeriesPoint[]; compact?: boolean }) {
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const scrollerRef = useRef<HTMLDivElement>(null);
   const selected = series.find(point => point.key === selectedKey) ?? series.at(-1);
+  // When a narrow viewport scrolls horizontally, reveal the selected/current
+  // period without moving the page vertically or stealing keyboard focus.
+  useEffect(() => {
+    const scroller = scrollerRef.current;
+    const button = scroller?.querySelector<HTMLButtonElement>('button[aria-pressed="true"]');
+    if (!scroller || !button) return;
+    const parent = scroller.getBoundingClientRect(), child = button.getBoundingClientRect();
+    if (child.right > parent.right) scroller.scrollLeft += child.right - parent.right + 4;
+    else if (child.left < parent.left) scroller.scrollLeft -= parent.left - child.left + 4;
+  }, [selected?.key]);
   const max = Math.max(1, ...series.map(point => point.totalPaise));
   const categories = [
     { key: "rentPaise", name: "Rent", color: "bg-chart-rent" },
@@ -18,8 +29,8 @@ export function SpendTrend({ series, compact = false }: { series: AnalyticsSerie
   return (
     <div className="min-w-0 space-y-3">
       <p className="text-xs text-ink-500">Tap or select a bar to see exact spending, including months with no expenses.</p>
-      <div className="overflow-x-auto scrollbar-subtle px-1 pt-1 pb-2">
-        <div role="group" aria-label="Select a spending period" className="grid grid-flow-col auto-cols-[minmax(3.1rem,1fr)] gap-1.5">
+      <div ref={scrollerRef} className="overflow-x-auto scrollbar-subtle px-1 pt-1 pb-2">
+        <div role="group" aria-label="Select a spending period" className="grid grid-flow-col auto-cols-[minmax(2.75rem,1fr)] gap-1">
           {series.map(point => (
             <button key={point.key} type="button" aria-pressed={selected.key === point.key}
               aria-label={`${point.label}, ${formatINR(point.totalPaise)}`}
