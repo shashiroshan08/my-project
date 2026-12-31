@@ -51,6 +51,7 @@ export function buildTrustedOrigins(params: {
   baseUrl: string;
   nodeEnv?: string;
   vercelEnv?: string;
+  vercelDeploymentHost?: string;
 }): string[] {
   const origins = [params.baseUrl, MOBILE_APP_SCHEME];
 
@@ -61,6 +62,15 @@ export function buildTrustedOrigins(params: {
     })
   ) {
     origins.push(...EXPO_GO_PREVIEW_ORIGINS);
+  }
+
+  // Vercel creates a unique hostname for each deployment. Trust only the
+  // exact platform-provided preview hostname, never a caller-provided origin
+  // or wildcard, so preview browser QA can use the actual candidate URL.
+  if (params.vercelEnv === "preview" && params.vercelDeploymentHost &&
+      /^[a-z0-9][a-z0-9-]*\.vercel\.app$/i.test(params.vercelDeploymentHost)) {
+    const deploymentOrigin = `https://${params.vercelDeploymentHost.toLowerCase()}`;
+    if (!origins.includes(deploymentOrigin)) origins.push(deploymentOrigin);
   }
 
   return origins;

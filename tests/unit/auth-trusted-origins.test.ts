@@ -76,4 +76,19 @@ describe("Better Auth trustedOrigins policy for native & Expo Go", () => {
     expect(isAllowed("https://evil.example", previewOrigins)).toBe(false);
     expect(isAllowed("https://roomieflow-sigma.vercel.app", previewOrigins)).toBe(false);
   });
+  it("trusts only the exact platform deployment hostname in Preview, not in Production", () => {
+    const host = "roomieflow-candidate-the-innovaters.vercel.app";
+    const exact = `https://${host}`;
+    const preview = buildTrustedOrigins({
+      baseUrl: PREVIEW_URL, nodeEnv: "production", vercelEnv: "preview",
+      vercelDeploymentHost: host,
+    });
+    expect(isAllowed(exact, preview)).toBe(true);
+    expect(isAllowed("https://another.vercel.app", preview)).toBe(false);
+    for (const invalid of ["*.vercel.app", "roomieflow.vercel.app.evil.example", "evil.example", "roomieflow.vercel.app/path", "roomieflow.vercel.app:1234", "https://roomieflow.vercel.app"]) {
+      expect(buildTrustedOrigins({baseUrl: PREVIEW_URL, vercelEnv: "preview", vercelDeploymentHost: invalid})).toEqual([PREVIEW_URL, MOBILE_APP_SCHEME, ...EXPO_GO_PREVIEW_ORIGINS]);
+    }
+    expect(buildTrustedOrigins({baseUrl: PROD_URL, vercelEnv: "production", vercelDeploymentHost: host})).toEqual([PROD_URL, MOBILE_APP_SCHEME]);
+  });
+
 });

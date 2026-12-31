@@ -108,6 +108,7 @@ function createAuthInstance() {
       baseUrl: env.BETTER_AUTH_URL,
       nodeEnv: process.env.NODE_ENV,
       vercelEnv: process.env.VERCEL_ENV,
+      vercelDeploymentHost: process.env.VERCEL_URL,
     }),
     disabledPaths: DISABLED_PASSWORD_OTP_PATHS,
     database: drizzleAdapter(db, {
