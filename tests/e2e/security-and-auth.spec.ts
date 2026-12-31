@@ -70,7 +70,7 @@ test.describe("Phase 6 security headers, CSP & auth lifecycle", () => {
     await page.fill("#otp-password", "New-password-123");
     await page.fill("#otp-confirm-password", "New-password-123");
     await page.getByRole("button", { name: /verify otp & reset password/i }).click();
-    await expect(page.getByRole("alert")).toContainText("incorrect or expired");
+    await expect(page.getByRole("alert").filter({ hasText: "incorrect or expired" })).toBeVisible();
     await page.fill("#reset-otp", "001234");
     await page.getByRole("button", { name: /verify otp & reset password/i }).click();
     await expect(page.getByText("Password updated",{exact:true})).toBeVisible();
