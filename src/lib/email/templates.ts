@@ -108,6 +108,21 @@ export function buildPasswordResetEmail(params: {
   };
 }
 
+/** Password recovery code email. The OTP is never logged or included in a URL. */
+export function buildPasswordResetOtpEmail({ otp }: { otp: string }): RenderedEmail {
+  if (!/^\d{6}$/.test(otp)) throw new Error("Invalid password recovery code");
+  const html = wrapLayout("Your password reset code", [
+    '<p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#334155;">Enter this code on RoomieFlow to choose a new password. It expires in 5 minutes.</p>',
+    `<p style="margin:0 0 16px;background:#F4F7FC;padding:16px;border-radius:10px;text-align:center;font-size:28px;font-weight:800;letter-spacing:6px;color:#0B1530;">${escapeHtml(otp)}</p>`,
+    '<p style="font-size:13px;color:#64748B;">Never share this code. Changing your password signs out existing sessions.</p>',
+  ].join(""));
+  return {
+    subject: "Your RoomieFlow password reset code",
+    html,
+    text: `Your RoomieFlow password reset code is ${otp}. It expires in 5 minutes. Never share this code. If you did not request a password reset, ignore this email.`,
+  };
+}
+
 export function buildAccountDeletedEmail(params: { name: string }): RenderedEmail {
   const firstName = safeFirstName(params.name);
 

@@ -3,8 +3,10 @@ import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { betterAuth } from "better-auth";
 import { expo } from "@better-auth/expo";
+import { DISABLED_PASSWORD_OTP_PATHS, passwordRecoveryPlugin, passwordRecoveryRateLimitPlugin } from "@/lib/auth/password-recovery";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { nextCookies } from "better-auth/next-js";
+import { after } from "next/server";
 import { isTransientDbConnection } from "@/lib/api/transient-db";
 import { getDb, schema } from "@/lib/db";
 import {
@@ -21,6 +23,7 @@ import {
 } from "@/lib/email/provider";
 import {
   buildPasswordResetEmail,
+  buildPasswordResetOtpEmail,
   buildVerificationEmail,
 } from "@/lib/email/templates";
 import { getServerEnv, isGoogleOAuthConfigured } from "@/lib/env";
@@ -106,6 +109,7 @@ function createAuthInstance() {
       nodeEnv: process.env.NODE_ENV,
       vercelEnv: process.env.VERCEL_ENV,
     }),
+    disabledPaths: DISABLED_PASSWORD_OTP_PATHS,
     database: drizzleAdapter(db, {
       provider: "pg",
       schema: {
@@ -298,7 +302,20 @@ function createAuthInstance() {
       },
     },
     // Put `nextCookies()` last so hooks from `expo()` forward all Set-Cookie headers cleanly.
-    plugins: [expo(), nextCookies()],
+    plugins: [
+      passwordRecoveryRateLimitPlugin(checkRateLimit),
+      passwordRecoveryPlugin(env.BETTER_AUTH_SECRET, async ({ email, otp }) => {
+        const rendered = buildPasswordResetOtpEmail({ otp });
+        // Return the same public response whether or not an account exists.
+        // Next.js after() keeps the serverless request alive for email delivery.
+        after(async () => {
+          try { await getEmailProvider().send({ to: email, ...rendered }); }
+          catch { console.error(JSON.stringify({ event: "roomieflow.auth.otp-delivery-failed" })); }
+        });
+      }),
+      expo(),
+      nextCookies(),
+    ],
   });
 }
 

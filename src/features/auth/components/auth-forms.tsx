@@ -445,7 +445,7 @@ export function SignupForm({
             <div role="status" className="space-y-2 rounded-xl border border-sky-soft-100 bg-sky-soft-50 p-4 text-sm text-navy-900">
               <h3 className="font-semibold">Check your email</h3>
               <p>If your email needs verification, open the link sent to your inbox (or spam folder).</p>
-              <p>Already have an account with this email? Sign in instead of creating another account.</p>
+              <p>Account already exists? Sign in or reset your password instead of creating another account.</p>
             </div>
             <Link href={nextPath ? `/login?next=${encodeURIComponent(target)}` : "/login"}
               className={buttonVariants({ variant: "primary", className: "h-11 w-full" })}>

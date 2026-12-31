@@ -142,7 +142,7 @@ describe("/api/v1 security invariants & auth compatibility", () => {
     expect(authSource).toContain("MOBILE_APP_SCHEME");
     expect(authSource).toContain("buildTrustedOrigins({");
     expect(authSource).toContain("vercelEnv: process.env.VERCEL_ENV");
-    expect(authSource).toContain("plugins: [expo(), nextCookies()]");
+    expect(authSource).toMatch(/plugins:\s*\[[\s\S]*passwordRecoveryPlugin\([\s\S]*expo\(\),\s*nextCookies\(\),?\s*\]/);
     expect(authSource).toContain("httpOnly: true");
     expect(authSource).toContain('sameSite: "lax"');
   });

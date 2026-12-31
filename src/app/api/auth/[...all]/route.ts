@@ -50,8 +50,17 @@ function normalizeRateLimitHeaders(response: Response): Response {
 async function handleAuthRequest(method: "GET" | "POST", request: Request): Promise<Response> {
   if (!isAuthConfigured()) return notConfiguredResponse();
   try {
+    const path = new URL(request.url).pathname.replace(/\/+$/, "");
+    const requestingOtp = path === "/api/auth/email-otp/request-password-reset";
+    const resettingOtp = path === "/api/auth/email-otp/reset-password";
     const response = await getHandlers()[method](request);
-    return normalizeRateLimitHeaders(response);
+    const normalized = normalizeRateLimitHeaders(response);
+    if (requestingOtp || resettingOtp) {
+      const headers = new Headers(normalized.headers);
+      headers.set("Cache-Control", "no-store");
+      return new Response(normalized.body, { status: normalized.status, statusText: normalized.statusText, headers });
+    }
+    return normalized;
   } catch (error) {
     if (error instanceof RateLimitUnavailableError) {
       return NextResponse.json(

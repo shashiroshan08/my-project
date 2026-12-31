@@ -20,128 +20,109 @@ import { Button, buttonVariants } from "@/components/ui/button";
 
 export function ForgotPasswordForm({ authConfigured }: { authConfigured: boolean }) {
   const [email, setEmail] = useState("");
+  const [requestedEmail, setRequestedEmail] = useState("");
+  const [otp, setOtp] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const [submitted, setSubmitted] = useState(false);
+  const [done, setDone] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [resendAfter, setResendAfter] = useState(0);
+  const [now, setNow] = useState(0);
+  const lock = useRef(false);
 
-  const handleSubmit = async (event: React.FormEvent) => {
-    event.preventDefault();
+  useEffect(() => {
+    if (!requestedEmail || done) return;
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [requestedEmail, done]);
+
+  const requestCode = async (address: string) => {
+    if (lock.current || !authConfigured) return;
     setError(null);
-
-    const normalized = email.trim().toLowerCase();
-    if (!normalized || !normalized.includes("@")) {
+    const normalized = address.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized)) {
       setError("Enter a valid email address.");
       return;
     }
-
+    lock.current = true;
     setSubmitting(true);
     try {
-      const redirectTo = `${window.location.origin}/reset-password`;
-      await authClient.requestPasswordReset({
-        email: normalized,
-        redirectTo,
-      });
-      // Always show the same confirmation message to prevent email enumeration.
-      setSubmitted(true);
+      const { error: requestError } = await authClient.emailOtp.requestPasswordReset({ email: normalized });
+      if (requestError) {
+        setError(requestError.status === 429 ? "Too many requests. Please wait before requesting another code." : "Could not request a code right now. Please try again.");
+        return;
+      }
+      setRequestedEmail(normalized);
+      setOtp("");
+      const requestedAt = Date.now();
+      setNow(requestedAt);
+      setResendAfter(requestedAt + 60_000);
     } catch {
-      setError("Could not process your request right now. Please try again.");
+      setError("Could not connect. Please try again.");
     } finally {
       setSubmitting(false);
+      lock.current = false;
     }
   };
 
+  const resetPassword = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (lock.current || !requestedEmail) return;
+    setError(null);
+    if (!/^\d{6}$/.test(otp)) { setError("Enter the 6-digit email code."); return; }
+    if (password.length < 8 || password.length > 128) { setError("Use 8 to 128 characters for your password."); return; }
+    if (password !== confirmPassword) { setError("Passwords do not match."); return; }
+    lock.current = true;
+    setSubmitting(true);
+    try {
+      const { error: resetError } = await authClient.emailOtp.resetPassword({ email: requestedEmail, otp, password });
+      if (resetError) {
+        setError(resetError.status === 429 || resetError.code === "TOO_MANY_ATTEMPTS"
+          ? "Too many attempts. Wait a moment or request a new code."
+          : "The code is incorrect or expired. Check your email or request a new code.");
+        return;
+      }
+      setOtp(""); setPassword(""); setConfirmPassword(""); setDone(true);
+    } catch {
+      setError("Could not connect. Please try again.");
+    } finally {
+      lock.current = false; setSubmitting(false);
+    }
+  };
+
+  const resendSeconds = Math.max(0, Math.ceil((resendAfter - now) / 1000));
   return (
     <Card className="shadow-[var(--shadow-elevated)]">
       <CardContent className="p-6 sm:p-8">
-        <h2 className="text-2xl font-extrabold tracking-tight text-navy-900">
-          Reset your password
-        </h2>
-        <p className="mt-1 text-sm text-ink-500">
-          Enter your email and we&apos;ll send a link to choose a new password.
-        </p>
-
-        {submitted ? (
-          <div className="mt-6 space-y-5">
-            <div
-              role="status"
-              className="flex items-start gap-2.5 rounded-xl border border-success-100 bg-success-50 p-4 text-xs leading-relaxed text-success-600"
-            >
-              <MailCheck className="mt-0.5 h-4 w-4 shrink-0" />
-              <span>
-                If an account matches <strong>{email.trim().toLowerCase()}</strong>, we&apos;ve
-                sent password reset instructions. The link expires in 30 minutes.
-              </span>
-            </div>
-            <Link
-              href="/login"
-              className={buttonVariants({ variant: "outline", className: "h-11 w-full" })}
-            >
-              <ArrowLeft className="h-4 w-4" />
-              Back to Sign In
-            </Link>
+        <h2 className="text-2xl font-extrabold tracking-tight text-navy-900">{done ? "Password updated" : "Reset your password"}</h2>
+        <p className="mt-1 text-sm text-ink-500">{done ? "Sign in with your new password." : requestedEmail ? "Enter your email code and choose a new password." : "Enter your email to request a 6-digit verification code."}</p>
+        {error && <div role="alert" className="mt-4 flex items-start gap-2.5 rounded-xl border border-danger-100 bg-danger-50 p-3 text-xs font-medium text-danger-600"><AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />{error}</div>}
+        {!authConfigured && <p role="status" className="mt-4 rounded-xl border border-warning-100 bg-warning-50 p-3 text-xs text-amber-900">Password recovery is temporarily unavailable.</p>}
+        {done ? (
+          <div className="mt-6 space-y-4">
+            <div role="status" className="flex items-start gap-2.5 rounded-xl border border-success-100 bg-success-50 p-4 text-sm text-success-600"><CheckCircle2 className="h-5 w-5 shrink-0" />Your password has been reset. Previous sessions have been signed out.</div>
+            <Link href="/login?reset=1" className={buttonVariants({ variant: "primary", className: "h-11 w-full" })}>Sign In <ArrowRight className="h-4 w-4" /></Link>
           </div>
-        ) : (
-          <form onSubmit={handleSubmit} className="mt-6 space-y-4" noValidate>
-            {!authConfigured && (
-              <div
-                role="status"
-                className="flex items-start gap-2.5 rounded-xl border border-warning-100 bg-warning-50 p-3 text-xs text-amber-900"
-              >
-                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-warning-700" />
-                <span>Database setup is required before password reset emails can be sent.</span>
-              </div>
-            )}
-
-            {error && (
-              <div
-                role="alert"
-                className="flex items-start gap-2.5 rounded-xl border border-danger-100 bg-danger-50 p-3 text-xs font-medium text-danger-600"
-              >
-                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-                <span>{error}</span>
-              </div>
-            )}
-
-            <div>
-              <Label htmlFor="forgot-email">Email address</Label>
-              <Input
-                id="forgot-email"
-                type="email"
-                autoComplete="email"
-                placeholder="arjun@example.in"
-                value={email}
-                onChange={(event) => setEmail(event.target.value)}
-                disabled={!authConfigured || submitting}
-                required
-              />
+        ) : requestedEmail ? (
+          <form onSubmit={resetPassword} className="mt-6 space-y-4" noValidate>
+            <div role="status" className="flex items-start gap-2.5 rounded-xl border border-sky-soft-100 bg-sky-soft-50 p-4 text-sm text-navy-900"><MailCheck className="mt-0.5 h-5 w-5 shrink-0" /><span>If an account matches <strong>{requestedEmail}</strong>, a code will arrive in your inbox or spam folder. It expires in 5 minutes.</span></div>
+            <div><Label htmlFor="reset-otp">6-digit OTP</Label><Input id="reset-otp" type="text" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={otp} onChange={event => setOtp(event.target.value.replace(/\D/g, "").slice(0, 6))} disabled={submitting} placeholder="000000" required /></div>
+            <div><Label htmlFor="otp-password">New password</Label><Input id="otp-password" type="password" autoComplete="new-password" minLength={8} maxLength={128} value={password} onChange={event => setPassword(event.target.value)} disabled={submitting} required /></div>
+            <div><Label htmlFor="otp-confirm-password">Confirm new password</Label><Input id="otp-confirm-password" type="password" autoComplete="new-password" maxLength={128} value={confirmPassword} onChange={event => setConfirmPassword(event.target.value)} disabled={submitting} required /></div>
+            <Button type="submit" disabled={submitting || !authConfigured} className="h-11 w-full">{submitting ? <><Loader2 className="h-4 w-4 animate-spin" /> Verifying...</> : "Verify OTP & Reset Password"}</Button>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <Button type="button" variant="ghost" disabled={submitting || resendSeconds > 0} onClick={() => void requestCode(requestedEmail)}>{resendSeconds ? `Resend in ${resendSeconds}s` : "Resend code"}</Button>
+              <Button type="button" variant="ghost" disabled={submitting} onClick={() => { setRequestedEmail(""); setOtp(""); setPassword(""); setConfirmPassword(""); setError(null); }}>Change email</Button>
             </div>
-
-            <Button
-              type="submit"
-              className="h-11 w-full"
-              disabled={!authConfigured || submitting}
-            >
-              {submitting ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  Sending link...
-                </>
-              ) : (
-                <>
-                  Send Reset Link
-                  <ArrowRight className="h-4 w-4" />
-                </>
-              )}
-            </Button>
-
-            <p className="pt-2 text-center text-xs text-ink-500">
-              Remembered your password?{" "}
-              <Link href="/login" className="font-semibold text-royal-700 hover:underline">
-                Sign in
-              </Link>
-            </p>
+          </form>
+        ) : (
+          <form onSubmit={event => { event.preventDefault(); void requestCode(email); }} className="mt-6 space-y-4" noValidate>
+            <div><Label htmlFor="forgot-email">Email address</Label><Input id="forgot-email" type="email" autoComplete="email" placeholder="arjun@example.in" value={email} onChange={event => setEmail(event.target.value)} disabled={!authConfigured || submitting} required /></div>
+            <Button type="submit" className="h-11 w-full" disabled={!authConfigured || submitting}>{submitting ? <><Loader2 className="h-4 w-4 animate-spin" /> Sending code...</> : <>Send OTP <ArrowRight className="h-4 w-4" /></>}</Button>
           </form>
         )}
+        {!done && <Link href="/login" className="mt-5 flex items-center justify-center gap-2 text-sm font-semibold text-royal-700 hover:underline"><ArrowLeft className="h-4 w-4" /> Back to Sign In</Link>}
       </CardContent>
     </Card>
   );
@@ -265,7 +246,7 @@ export function ResetPasswordForm({
               href="/forgot-password"
               className={buttonVariants({ variant: "primary", className: "h-11 w-full" })}
             >
-              Request a New Reset Link
+              Request a New Reset Code
             </Link>
           </div>
         ) : (

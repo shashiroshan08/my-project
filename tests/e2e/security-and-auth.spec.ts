@@ -49,11 +49,32 @@ test.describe("Phase 6 security headers, CSP & auth lifecycle", () => {
     expect(violations, `Violations found:\n${violations.join("\n")}`).toEqual([]);
   });
 
-  test("forgot-password shows identical anti-enumeration confirmation", async ({ page }) => {
+  test("forgot-password OTP flow renders and submits the secure reset form", async ({ page }) => {
+    await page.route("**/api/auth/email-otp/request-password-reset", async route => {
+      expect(route.request().postDataJSON()).toEqual({email:"nobody-exists@example.in"});
+      await route.fulfill({status:200,json:{success:true}});
+    });
+    await page.route("**/api/auth/email-otp/reset-password", async route => {
+      const body = route.request().postDataJSON();
+      expect(body.email).toBe("nobody-exists@example.in");
+      expect(body.password).toBe("New-password-123");
+      if (body.otp !== "001234") await route.fulfill({status:400,json:{code:"INVALID_OTP",message:"Invalid OTP"}});
+      else await route.fulfill({status:200,json:{success:true}});
+    });
     await page.goto("/forgot-password");
     await page.fill("#forgot-email", "nobody-exists@example.in");
-    await page.getByRole("button", { name: /send reset link/i }).click();
+    await page.getByRole("button", { name: /send otp/i }).click();
     await expect(page.getByRole("status")).toContainText("If an account matches");
+    await expect(page.getByRole("button",{name:/resend in/i})).toBeDisabled();
+    await page.fill("#reset-otp", "987654");
+    await page.fill("#otp-password", "New-password-123");
+    await page.fill("#otp-confirm-password", "New-password-123");
+    await page.getByRole("button", { name: /verify otp & reset password/i }).click();
+    await expect(page.getByRole("alert")).toContainText("incorrect or expired");
+    await page.fill("#reset-otp", "001234");
+    await page.getByRole("button", { name: /verify otp & reset password/i }).click();
+    await expect(page.getByText("Password updated",{exact:true})).toBeVisible();
+    await expect(page.getByRole("link",{name:"Sign In",exact:true})).toHaveAttribute("href","/login?reset=1");
   });
 
   test("signup shows privacy-safe recovery guidance on the same page", async ({ page }) => {
@@ -67,7 +88,7 @@ test.describe("Phase 6 security headers, CSP & auth lifecycle", () => {
     await page.locator("#signup-password").fill("New-password-123");
     await page.getByRole("button", { name: "Create Account", exact: true }).click();
     await expect(page).toHaveURL(/\/signup$/);
-    await expect(page.getByRole("status")).toContainText("Already have an account with this email?");
+    await expect(page.getByRole("status")).toContainText("Account already exists?");
     await expect(page.getByRole("link", { name: "Sign in", exact: true })).toHaveAttribute("href", "/login");
     await expect(page.getByRole("link", { name: "Forgot password", exact: true })).toHaveAttribute("href", "/forgot-password");
     await expect(page.getByRole("link", { name: "Resend verification link" })).toHaveAttribute("href", "/verify-email");
