@@ -955,7 +955,7 @@ export function ChoresView({
       {/* Tabs + View Switcher + Filters */}
       <div className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div role="tablist" aria-label="Task views" className="inline-flex rounded-xl border border-border bg-white p-1">
+          <div role="tablist" aria-label="Task views" className="rf-neu-segment inline-flex rounded-xl border border-border bg-surface p-1">
             {(
               [
                 { id: "ACTIVE", label: `All Open (${chores.activeOccurrences.length})` },
@@ -979,7 +979,7 @@ export function ChoresView({
             ))}
           </div>
 
-          <div className="inline-flex rounded-xl border border-border bg-white p-1">
+          <div className="rf-neu-segment inline-flex rounded-xl border border-border bg-surface p-1">
             <button
               type="button"
               aria-pressed={viewMode === "CARDS"}

@@ -312,7 +312,7 @@ export function NotificationsView({
         <div
           role="tablist"
           aria-label="Filter notifications"
-          className="scrollbar-subtle flex flex-nowrap gap-1.5 overflow-x-auto rounded-xl border border-border bg-white p-1 sm:flex-wrap"
+          className="rf-neu-segment scrollbar-subtle flex flex-nowrap gap-1.5 overflow-x-auto rounded-xl border border-border bg-surface p-1 sm:flex-wrap"
         >
           {(
             [

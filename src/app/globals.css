@@ -340,3 +340,59 @@ aside.bg-navy-900 :focus-visible {
   .rf-neu-input:focus, .rf-neu-action:focus-visible, .rf-neu-control:focus-visible { outline: 2px solid Highlight; outline-offset: 2px; }
 }
 .rf-app-theme [role="dialog"]:is(.bg-white,.bg-surface) { box-shadow: var(--rf-elevated), 0 16px 44px #03091438; }
+
+/* Final polish: compact overview, deliberate shadows, and segmented controls. */
+.rf-neu-kpi-number { overflow-wrap: anywhere; }
+.rf-neu-kpi-icon {
+  box-shadow: var(--rf-inset);
+  background-image: var(--rf-recess-material);
+}
+.rf-neu-quick-action { min-height: 5.5rem; }
+.rf-neu-segment {
+  background-color: var(--color-surface-muted);
+  background-image: var(--rf-recess-material);
+  box-shadow: var(--rf-inset);
+}
+.rf-neu-segment > :is(button[aria-selected="true"], button[aria-pressed="true"]) {
+  background-color: var(--color-accent-surface-strong);
+  color: var(--color-accent-strong);
+  background-image: var(--rf-control-material);
+  box-shadow: var(--rf-raised-small);
+  border-color: var(--color-accent-border);
+}
+.rf-neu-segment > :is(button[role="tab"], button[aria-pressed]) { min-height: 2.25rem; }
+.rf-neu-bottom-nav [aria-current="page"]::after {
+  content: "";
+  border-radius: 999px;
+  width: 1rem;
+  height: .16rem;
+  background-color: var(--color-accent-ink);
+  position: absolute;
+  bottom: 3px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+.rf-neu-bottom-nav :is(a,button) { position: relative; }
+@media (min-width: 350px) and (max-width: 639px) {
+  .rf-neu-kpi-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .rf-neu-kpi-content { padding: .8rem; }
+  .rf-neu-kpi-icon { width: 1.75rem; height: 1.75rem; }
+  .rf-neu-kpi-content > div:first-child { min-height: 2.25rem; align-items: flex-start; }
+  .rf-neu-kpi-content > div:first-child p { line-height: 1.35; }
+  .rf-neu-kpi-number { margin-top: .5rem; font-size: 1.25rem; }
+}
+@media (max-width: 359px) {
+  .rf-neu-header-logo > span > span { display:none; }
+  .rf-neu-quick-action { min-height: 5rem; }
+}
+@media (min-width: 1024px) {
+  .rf-neu-quick-action { min-height: 5rem; }
+}
+@media (forced-colors: active) {
+  .rf-neu-segment > :is(button[aria-selected="true"],button[aria-pressed="true"]) { outline: 2px solid Highlight; outline-offset: -2px; }
+}
+@media (pointer: coarse) {
+  .rf-neu-segment > :is(button[role="tab"],button[aria-pressed]) { min-height: 2.75rem; }
+  .rf-app-theme [role="dialog"] .rf-neu-input { min-height: 2.75rem; font-size: 1rem; }
+  .rf-neu-topbar button:not(:disabled), .rf-neu-topbar a.rf-neu-control { min-height: 2.5rem; }
+}

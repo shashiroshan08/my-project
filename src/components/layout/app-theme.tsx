@@ -79,10 +79,10 @@ export function AppTheme({ children, initialChoice = "light", initialTheme = "li
   </InitialThemeContext.Provider>;
 }
 
-export function ThemeQuickToggle() {
+export function ThemeQuickToggle({ compact = false }: { compact?: boolean }) {
   const { theme, setChoice } = useThemePreference();
   const target = theme === "dark" ? "light" : "dark";
-  return <button type="button" onClick={() => setChoice(target)} aria-label={`Switch to ${target} theme`} className="rf-neu-control inline-flex items-center gap-2 rounded-xl border border-border bg-surface px-3 py-2 text-xs font-semibold text-ink-700 hover:bg-surface-subtle">
-    {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}{target === "light" ? "Light" : "Dark"}
+  return <button type="button" onClick={() => setChoice(target)} aria-label={`Switch to ${target} theme`} title={`Switch to ${target} theme`} className={`rf-neu-control inline-flex items-center justify-center gap-2 rounded-xl border border-border bg-surface text-xs font-semibold text-ink-700 hover:bg-surface-subtle ${compact ? "h-9 w-9" : "min-h-9 px-3 py-2"}`}>
+    {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}{!compact && (target === "light" ? "Light" : "Dark")}
   </button>;
 }

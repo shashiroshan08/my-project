@@ -67,6 +67,11 @@ test.describe("Soft UI redesign on isolated RoomieFlow", () => {
     await expect(page.locator(".rf-neu-card").first()).not.toHaveCSS("box-shadow", "none");
     await expect(page.locator(".rf-neu-card").first()).not.toHaveCSS("background-image", "none");
     await expect(page.locator(".rf-neu-molded-icon").first()).not.toHaveCSS("box-shadow", "none");
+    await expect(page.getByText(/Neumorphism QA Flat · [A-Za-z]+ \d{4}/)).toBeVisible();
+    await page.locator("header").getByRole("button", { name: "Switch to dark theme" }).click();
+    await expect(page.locator(".rf-app-theme")).toHaveAttribute("data-theme", "dark");
+    await page.locator("header").getByRole("button", { name: "Switch to light theme" }).click();
+    await expect(page.locator(".rf-app-theme")).toHaveAttribute("data-theme", "light");
     await page.screenshot({ style: "nextjs-portal { display: none !important; }", path: "test-results/neumorphism-dashboard-light.png" });
     await noHorizontalOverflow(page);
     await page.getByRole("button", { name: "Add Expense", exact: true }).click();
@@ -83,7 +88,19 @@ test.describe("Soft UI redesign on isolated RoomieFlow", () => {
     await expect(page.locator(".rf-app-theme")).toHaveAttribute("data-theme", "dark");
     await expect(page.getByRole("group", { name: "Select a spending period" })).toBeVisible();
     await page.screenshot({ style: "nextjs-portal { display: none !important; }", path: "test-results/neumorphism-dashboard-dark.png" });
+    for (const width of [320, 360, 390, 768, 1024]) {
+      await page.setViewportSize({ width, height: 844 });
+      await noHorizontalOverflow(page);
+      const bounds = await page.locator("header").getByRole("button", { name: "Add Expense" }).boundingBox();
+      expect(bounds && bounds.x + bounds.width <= width + 1, `header at ${width}px`).toBe(true);
+    }
     await page.setViewportSize({ width: 390, height: 844 });
+    const overview = page.getByRole("region", { name: "Household overview" });
+    const cards = overview.locator(".rf-neu-kpi-content");
+    await expect(cards).toHaveCount(4);
+    const firstCard = await cards.nth(0).boundingBox();
+    const secondCard = await cards.nth(1).boundingBox();
+    expect(firstCard && secondCard && Math.abs(firstCard.y - secondCard.y) < 2 && secondCard.x > firstCard.x).toBe(true);
     await noHorizontalOverflow(page);
     await expect(page.getByRole("navigation", { name: "Mobile quick navigation" })).toBeVisible();
     await expect(page.getByRole("navigation", { name: "Mobile quick navigation" }).locator("[aria-current=page]")).toHaveText("Home");
@@ -99,9 +116,23 @@ test.describe("Soft UI redesign on isolated RoomieFlow", () => {
       await noHorizontalOverflow(page);
     }
     await page.getByRole("button", { name: "More navigation options" }).click();
-    await expect(page.getByRole("dialog", { name: "Navigation menu" })).toBeVisible();
+    const drawer = page.getByRole("dialog", { name: "Navigation menu" });
+    await expect(drawer).toBeVisible();
+    await drawer.getByRole("button", { name: "Switch to light theme" }).click();
+    await expect(page.locator(".rf-app-theme")).toHaveAttribute("data-theme", "light");
+    await drawer.getByRole("button", { name: "Switch to dark theme" }).click();
+    await expect(page.locator(".rf-app-theme")).toHaveAttribute("data-theme", "dark");
     await page.getByRole("button", { name: "Close navigation" }).click();
     await expect(page.getByRole("dialog", { name: "Navigation menu" })).toBeHidden();
+    await page.goto("/chores");
+    const taskTabs = page.getByRole("tablist", { name: "Task views" });
+    await taskTabs.getByRole("tab", { name: /My Tasks/ }).click();
+    await expect(taskTabs.getByRole("tab", { name: /My Tasks/ })).toHaveAttribute("aria-selected", "true");
+    await expect(taskTabs).not.toHaveCSS("box-shadow", "none");
+    await page.goto("/notifications");
+    const notifyTabs = page.getByRole("tablist", { name: "Filter notifications" });
+    await notifyTabs.getByRole("tab", { name: /Unread/ }).click();
+    await expect(notifyTabs.getByRole("tab", { name: /Unread/ })).toHaveAttribute("aria-selected", "true");
     expect(errors).toEqual([]);
   });
 });

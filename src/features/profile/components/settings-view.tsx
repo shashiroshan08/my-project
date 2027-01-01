@@ -636,7 +636,7 @@ function SettingsWorkspace({
       <div
         role="tablist"
         aria-label="Settings sections"
-        className="scrollbar-subtle -mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1 lg:hidden"
+        className="rf-neu-segment scrollbar-subtle flex gap-1.5 overflow-x-auto rounded-xl border border-border bg-surface p-1.5 lg:hidden"
       >
         {SECTION_ITEMS.map((item) => {
           const isActive = activeSection === item.id;
@@ -667,7 +667,7 @@ function SettingsWorkspace({
       <div className="grid gap-6 lg:grid-cols-12">
         {/* Desktop Sidebar Navigation */}
         <aside className="hidden lg:col-span-3 lg:block">
-          <div className="sticky top-24 space-y-1 rounded-2xl border border-border bg-white p-2 shadow-2xs">
+          <div className="rf-neu-raised sticky top-24 space-y-1 rounded-2xl border border-border bg-surface p-2">
             <div role="tablist" aria-label="Settings sections" className="space-y-1">
               {SECTION_ITEMS.map((item) => {
                 const isActive = activeSection === item.id;
@@ -681,14 +681,14 @@ function SettingsWorkspace({
                     className={cn(
                       "flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors cursor-pointer",
                       isActive
-                        ? "bg-navy-900 text-white shadow-sm"
+                        ? "rf-neu-nav-active bg-surface-subtle text-accent-strong"
                         : "text-ink-700 hover:bg-surface-muted hover:text-navy-900"
                     )}
                   >
                     <item.icon
                       className={cn(
                         "h-4 w-4 shrink-0",
-                        isActive ? "text-sky-soft-300" : "text-ink-400"
+                        isActive ? "text-accent-ink" : "text-ink-400"
                       )}
                     />
                     <div className="min-w-0 flex-1">
@@ -701,7 +701,7 @@ function SettingsWorkspace({
                       <p
                         className={cn(
                           "truncate text-[11px]",
-                          isActive ? "text-sky-soft-200/80" : "text-ink-400"
+                          isActive ? "text-accent-ink" : "text-ink-400"
                         )}
                       >
                         {item.description}
@@ -1761,7 +1761,7 @@ function AppearanceSettings() {
         <CardContent className="grid gap-3 sm:grid-cols-3">
           {options.map(option => (
             <button key={option.id} type="button" aria-pressed={choice === option.id} onClick={() => setChoice(option.id)}
-              className={cn("space-y-2 rounded-2xl border p-4 text-left transition-colors cursor-pointer", choice === option.id ? "border-royal-500 bg-sky-soft-50 ring-2 ring-royal-500/20" : "border-border bg-surface-muted hover:border-royal-500")}>
+              className={cn("space-y-2 rounded-2xl border p-4 text-left transition-colors cursor-pointer", choice === option.id ? "rf-neu-inset border-royal-500 bg-sky-soft-50 ring-2 ring-royal-500/20" : "rf-neu-control border-border bg-surface hover:border-royal-500")}>
               <div className="flex items-center justify-between gap-2"><Palette className="h-5 w-5 text-royal-700" />{choice === option.id && <Check className="h-4 w-4 text-success-600" />}</div>
               <p className="font-bold text-sm text-navy-900">{option.label}{choice === option.id ? " (Active)" : ""}</p>
               <p className="text-xs text-ink-500">{option.detail}</p>

@@ -82,6 +82,9 @@ export default async function DashboardPage() {
   }
 
   const currentMonth = getCurrentBillingMonthIST();
+  const monthLabel = new Intl.DateTimeFormat("en-IN", {
+    month: "long", year: "numeric", timeZone: "UTC",
+  }).format(new Date(`${currentMonth}-01T00:00:00Z`));
   const [expenses, monthlyExpenses, balances, bills, openBillCounts, chores, analytics] = await Promise.all([
     getRoomExpensesDTO(activeRoom.id, 5),
     getRoomMonthlyExpenseSummary(activeRoom.id, currentMonth),
@@ -126,10 +129,11 @@ export default async function DashboardPage() {
       : 0;
 
   return (
-    <div className="space-y-6">
+    <div className="rf-neu-dashboard space-y-4 sm:space-y-6">
       <PageHeader
         title={`Welcome back, ${greetingName}`}
-        description={`Live summary across ${activeRoom.name} for ${currentMonth}.`}
+        description={`${activeRoom.name} · ${monthLabel}`}
+        className="mb-3 sm:mb-5"
         badge={
           <Badge variant="default">
             {activeRoom.memberCount} {activeRoom.memberCount === 1 ? "roommate" : "roommates"}
@@ -154,32 +158,33 @@ export default async function DashboardPage() {
         }
       />
 
-      <section aria-label="Quick actions" className="grid grid-cols-3 gap-2 sm:gap-3">
+      <section aria-label="Quick actions" className="grid grid-cols-3 gap-2.5 sm:gap-3">
         {[
-          { href: "/expenses?add=1", icon: ReceiptIndianRupee, label: "Add expense" },
-          { href: openBillsHref, icon: CalendarClock, label: "Pay bills" },
-          { href: "/chores?tab=MINE", icon: ClipboardCheck, label: "My tasks" },
-        ].map(({ href, icon: Icon, label }) => (
+          { href: "/expenses?add=1", icon: ReceiptIndianRupee, label: "Add expense", detail: "Log a shared purchase" },
+          { href: openBillsHref, icon: CalendarClock, label: "Pay bills", detail: "Review upcoming dues" },
+          { href: "/chores?tab=MINE", icon: ClipboardCheck, label: "My tasks", detail: "View your assignments" },
+        ].map(({ href, icon: Icon, label, detail }) => (
           <Link key={label} href={href}
-            className="rf-neu-raised flex min-h-24 flex-col items-center justify-center gap-2 rounded-2xl border border-border bg-surface px-2 py-3 text-center text-xs font-semibold text-ink-900 hover:bg-surface-muted sm:text-sm">
+            className="rf-neu-raised rf-neu-quick-action group flex min-h-22 min-w-0 flex-col items-center justify-center gap-2 rounded-2xl border border-border bg-surface px-1.5 py-3 text-center text-xs font-semibold text-ink-900 hover:bg-surface-muted sm:text-sm lg:min-h-20 lg:flex-row lg:justify-start lg:gap-3 lg:px-3.5 lg:text-left xl:px-5">
             <span className="rf-neu-molded-icon"><Icon className="h-5 w-5" aria-hidden="true" /></span>
-            {label}
+            <span className="min-w-0"><span className="block font-bold leading-tight">{label}</span><span className="mt-1 hidden text-[11px] font-medium text-ink-500 xl:block">{detail}</span></span>
+            <ArrowRight className="ml-auto hidden h-4 w-4 shrink-0 text-accent-ink xl:block" aria-hidden="true" />
           </Link>
         ))}
       </section>
 
       {/* KPI Row */}
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Link href="/expenses/balances" className="group block rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-royal-500">
+      <section aria-label="Household overview" className="rf-neu-kpi-grid grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <Link href="/expenses/balances" className="group block min-w-0 rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-royal-500">
           <Card className="h-full border-accent-border bg-surface text-ink-900 transition-transform group-hover:-translate-y-0.5">
-            <CardContent className="p-5">
-              <div className="flex items-center justify-between">
+            <CardContent className="rf-neu-kpi-content p-4 sm:p-5">
+              <div className="flex items-center justify-between gap-2">
                 <p className="text-xs font-semibold text-ink-600">Your Net Balance</p>
-                <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-sky-soft-50 text-accent-ink">
+                <div className="rf-neu-kpi-icon flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-sky-soft-50 text-accent-ink">
                   <Wallet className="h-4 w-4" />
                 </div>
               </div>
-              <p className="mt-3 text-2xl font-extrabold tracking-tight tabular-nums text-ink-900">
+              <p className="rf-neu-kpi-number mt-3 text-xl font-extrabold tracking-tight tabular-nums sm:text-2xl text-ink-900">
                 {formatINR(myBalancePaise, { showSign: true })}
               </p>
               <p className="mt-1.5 text-xs text-ink-500">
@@ -193,16 +198,16 @@ export default async function DashboardPage() {
           </Card>
         </Link>
 
-        <Link href="/expenses" className="group block rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-royal-500">
+        <Link href="/expenses" className="group block min-w-0 rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-royal-500">
           <Card className="h-full transition-colors group-hover:border-sky-soft-200 group-hover:bg-sky-soft-50/30">
-            <CardContent className="p-5">
-              <div className="flex items-center justify-between">
+            <CardContent className="rf-neu-kpi-content p-4 sm:p-5">
+              <div className="flex items-center justify-between gap-2">
                 <p className="text-xs font-semibold text-ink-500">Monthly Shared Spend</p>
-                <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-sky-soft-50 text-royal-700">
+                <div className="rf-neu-kpi-icon flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-sky-soft-50 text-royal-700">
                   <ReceiptIndianRupee className="h-4 w-4" />
                 </div>
               </div>
-              <p className="mt-3 text-2xl font-extrabold tracking-tight tabular-nums text-navy-900">
+              <p className="rf-neu-kpi-number mt-3 text-xl font-extrabold tracking-tight tabular-nums sm:text-2xl text-navy-900">
                 {formatINR(spentThisMonthPaise)}
               </p>
               {activeRoom.monthlyBudgetPaise > 0 ? (
@@ -226,16 +231,16 @@ export default async function DashboardPage() {
           </Card>
         </Link>
 
-        <Link href={openBillsHref} className="group block rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-royal-500">
+        <Link href={openBillsHref} className="group block min-w-0 rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-royal-500">
           <Card className="h-full transition-colors group-hover:border-sky-soft-200 group-hover:bg-sky-soft-50/30">
-            <CardContent className="p-5">
-              <div className="flex items-center justify-between">
+            <CardContent className="rf-neu-kpi-content p-4 sm:p-5">
+              <div className="flex items-center justify-between gap-2">
                 <p className="text-xs font-semibold text-ink-500">Upcoming Rent &amp; Bills</p>
-                <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-warning-50 text-warning-600">
+                <div className="rf-neu-kpi-icon flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-warning-50 text-warning-600">
                   <CalendarClock className="h-4 w-4" />
                 </div>
               </div>
-              <p className="mt-3 text-2xl font-extrabold tracking-tight tabular-nums text-navy-900">
+              <p className="rf-neu-kpi-number mt-3 text-xl font-extrabold tracking-tight tabular-nums sm:text-2xl text-navy-900">
                 {formatINR(upcomingBillsTotalPaise)}
               </p>
               <p className="mt-1.5 text-xs text-ink-500">
@@ -248,16 +253,16 @@ export default async function DashboardPage() {
           </Card>
         </Link>
 
-        <Link href="/chores" className="group block rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-royal-500">
+        <Link href="/chores" className="group block min-w-0 rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-royal-500">
           <Card className="h-full transition-colors group-hover:border-sky-soft-200 group-hover:bg-sky-soft-50/30">
-            <CardContent className="p-5">
-              <div className="flex items-center justify-between">
+            <CardContent className="rf-neu-kpi-content p-4 sm:p-5">
+              <div className="flex items-center justify-between gap-2">
                 <p className="text-xs font-semibold text-ink-500">Household Tasks</p>
-                <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-success-50 text-success-600">
+                <div className="rf-neu-kpi-icon flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-success-50 text-success-600">
                   <ClipboardCheck className="h-4 w-4" />
                 </div>
               </div>
-              <p className="mt-3 text-2xl font-extrabold tracking-tight tabular-nums text-navy-900">
+              <p className="rf-neu-kpi-number mt-3 text-xl font-extrabold tracking-tight tabular-nums sm:text-2xl text-navy-900">
                 {chores
                   ? chores.upcomingCount +
                     chores.pendingCount +
@@ -272,7 +277,7 @@ export default async function DashboardPage() {
             </CardContent>
           </Card>
         </Link>
-      </div>
+      </section>
 
       {/* Analytics Trend & Pending Settlements */}
       <div className="grid gap-6 lg:grid-cols-12">

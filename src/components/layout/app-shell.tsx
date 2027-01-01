@@ -25,6 +25,7 @@ import {
   X,
 } from "lucide-react";
 import { RoomieFlowLogo } from "@/components/layout/logo";
+import { ThemeQuickToggle } from "@/components/layout/app-theme";
 import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { LinkPendingIndicator } from "@/components/ui/link-pending-indicator";
@@ -473,6 +474,7 @@ export function AppShell({
               )}
             </nav>
             <div className="space-y-3 border-t border-border p-4 text-xs text-ink-500">
+              <div className="flex items-center justify-between gap-2"><span className="font-semibold text-ink-700">Appearance</span><ThemeQuickToggle /></div>
               <p>
                 {currentUser ? (
                   <>
@@ -502,8 +504,8 @@ export function AppShell({
       {/* Main Content Area */}
       <div className="flex min-w-0 flex-1 flex-col lg:pl-66">
         {/* Top Bar */}
-        <header className="rf-neu-topbar sticky top-0 z-20 flex h-16 items-center justify-between gap-3 border-b border-border bg-surface/95 px-4 backdrop-blur-md sm:px-6 lg:px-8">
-          <div className="flex min-w-0 items-center gap-3">
+        <header className="rf-neu-topbar sticky top-0 z-20 flex h-16 items-center justify-between gap-2 border-b border-border bg-surface px-3 sm:gap-3 sm:px-6 lg:px-8">
+          <div className="flex min-w-0 items-center gap-2 sm:gap-3">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
@@ -512,7 +514,7 @@ export function AppShell({
             >
               <Menu className="h-5 w-5" />
             </button>
-            <Link href="/dashboard" className="lg:hidden" aria-label="Go to Dashboard">
+            <Link href="/dashboard" className="rf-neu-header-logo min-w-0 lg:hidden" aria-label="Go to Dashboard">
               <RoomieFlowLogo variant="dark" size="sm" />
             </Link>
             <div className="hidden items-center gap-2 lg:flex">
@@ -540,7 +542,8 @@ export function AppShell({
             </div>
           </div>
 
-          <div className="flex items-center gap-2 sm:gap-2.5">
+          <div className="flex shrink-0 items-center gap-2 sm:gap-2.5">
+            <div className="hidden md:block"><ThemeQuickToggle compact /></div>
             <Link
               href="/assistant"
               className="hidden items-center gap-1.5 rounded-xl border border-sky-soft-200 bg-sky-soft-50 px-3 py-2 text-xs font-semibold text-royal-800 transition-colors hover:bg-sky-soft-100 sm:inline-flex"
@@ -569,6 +572,7 @@ export function AppShell({
 
             <Button
               size="sm"
+              aria-label="Add Expense"
               className="h-9 px-3 sm:px-3.5"
               title={!activeRoom ? "Create or join a flat first to add expenses" : undefined}
               disabled={!activeRoom || loadingMembers}
@@ -586,7 +590,7 @@ export function AppShell({
         </header>
 
         {/* Page Body */}
-        <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 pb-24 sm:px-6 lg:px-8 lg:pb-10">
+        <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-5 pb-28 sm:px-6 sm:py-6 lg:px-8 lg:pb-10">
           {(signOutError || addExpenseError) && (
             <div
               role="alert"
