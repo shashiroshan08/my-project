@@ -22,6 +22,7 @@ test.describe("Soft UI redesign on isolated RoomieFlow", () => {
     await page.goto("/login");
     await expect(page.locator(".rf-app-theme")).toHaveAttribute("data-theme", "light");
     await expect(page.locator("#login-email")).not.toHaveCSS("box-shadow", "none");
+    expect(await page.locator("#login-email").evaluate(el => getComputedStyle(el).boxShadow)).toContain("inset");
     await page.locator("#login-email").focus();
     await expect(page.locator("#login-email")).toBeFocused();
     await noHorizontalOverflow(page);
@@ -64,6 +65,8 @@ test.describe("Soft UI redesign on isolated RoomieFlow", () => {
     const assistantLabel = page.locator(".rf-neu-sidebar a[href='/assistant'] .truncate");
     expect(await assistantLabel.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
     await expect(page.locator(".rf-neu-card").first()).not.toHaveCSS("box-shadow", "none");
+    await expect(page.locator(".rf-neu-card").first()).not.toHaveCSS("background-image", "none");
+    await expect(page.locator(".rf-neu-molded-icon").first()).not.toHaveCSS("box-shadow", "none");
     await page.screenshot({ style: "nextjs-portal { display: none !important; }", path: "test-results/neumorphism-dashboard-light.png" });
     await noHorizontalOverflow(page);
     await page.getByRole("button", { name: "Add Expense", exact: true }).click();

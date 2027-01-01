@@ -161,8 +161,8 @@ export default async function DashboardPage() {
           { href: "/chores?tab=MINE", icon: ClipboardCheck, label: "My tasks" },
         ].map(({ href, icon: Icon, label }) => (
           <Link key={label} href={href}
-            className="rf-neu-raised flex min-h-20 flex-col items-center justify-center gap-2 rounded-2xl border border-border bg-surface px-2 py-3 text-center text-xs font-semibold text-ink-900 hover:bg-surface-muted sm:text-sm">
-            <Icon className="h-5 w-5 text-accent-ink" aria-hidden="true" />
+            className="rf-neu-raised flex min-h-24 flex-col items-center justify-center gap-2 rounded-2xl border border-border bg-surface px-2 py-3 text-center text-xs font-semibold text-ink-900 hover:bg-surface-muted sm:text-sm">
+            <span className="rf-neu-molded-icon"><Icon className="h-5 w-5" aria-hidden="true" /></span>
             {label}
           </Link>
         ))}

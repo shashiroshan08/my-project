@@ -49,6 +49,8 @@ describe("runtime web theme", () => {
       }
       expect(contrast("#ffffff",palette["royal-700"])).toBeGreaterThanOrEqual(4.5);
       expect(contrast(palette["control-border"],palette.surface)).toBeGreaterThanOrEqual(3);
+      expect(contrast(palette["control-border"],palette["surface-muted"])).toBeGreaterThanOrEqual(3);
+      expect(contrast(palette["accent-strong"],palette["surface-subtle"])).toBeGreaterThanOrEqual(4.5);
     });
   }
 });
