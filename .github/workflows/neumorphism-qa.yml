@@ -1,0 +1,60 @@
+name: Website Neumorphism QA (isolated)
+on:
+  push:
+    branches: ["feat/website-neumorphism"]
+permissions:
+  contents: read
+jobs:
+  visual-qa:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: qa
+          POSTGRES_PASSWORD: qa
+          POSTGRES_DB: qa
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U qa -d qa"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      DATABASE_URL: postgresql://qa:qa@127.0.0.1:5432/qa
+      BETTER_AUTH_SECRET: isolated-neumorphism-qa-secret-not-for-production
+      BETTER_AUTH_URL: http://127.0.0.1:3098
+      ROOMIEFLOW_NEU_QA: "1"
+      EMAIL_VERIFICATION_ENFORCED: "false"
+      ROOMIEFLOW_TEST_EMAIL_LOG: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npx next typegen && npx tsc --noEmit && npm run lint && npm test
+      - run: npm run build
+      - run: npm run db:migrate
+      - run: npx playwright install --with-deps chromium
+      - name: Test actual local app on desktop and phone; no production data
+        run: |
+          set -euo pipefail
+          npm run dev -- --hostname 127.0.0.1 --port 3098 > /tmp/roomieflow-neu.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          for i in $(seq 1 60); do
+            curl -fsS http://127.0.0.1:3098/ >/dev/null && break
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:3098/ >/dev/null
+          npx playwright test tests/e2e/neumorphism.spec.ts tests/e2e/security-and-auth.spec.ts -g 'landing and auth|real synthetic|forgot-password OTP flow|signup shows privacy-safe'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: neumorphism-qa-screenshots
+          path: test-results/
+          retention-days: 7

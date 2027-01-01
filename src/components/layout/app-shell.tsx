@@ -251,7 +251,7 @@ export function AppShell({
               className={cn(
                 "group flex items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-sm font-semibold transition-all",
                 active
-                  ? "bg-royal-700 text-white shadow-[0_6px_18px_-8px_rgba(37,99,235,0.7)]"
+                  ? "rf-neu-nav-active bg-surface-subtle text-accent-strong"
                   : "text-ink-700 hover:bg-surface-subtle hover:text-ink-900"
               )}
             >
@@ -259,17 +259,17 @@ export function AppShell({
                 <item.icon
                   className={cn(
                     "h-4 w-4 shrink-0",
-                    active ? "text-white" : "text-ink-500 group-hover:text-accent-strong"
+                    active ? "text-accent-ink" : "text-ink-500 group-hover:text-accent-strong"
                   )}
                 />
                 <span className="truncate">{item.label}</span>
               </span>
-              <LinkPendingIndicator className={active ? "text-white" : "text-accent-ink"} />
+              <LinkPendingIndicator className="text-accent-ink" />
               {item.badge && (
                 <span
                   className={cn(
                     "rounded-full px-2 py-0.5 text-[10px] font-bold",
-                    active ? "bg-white/20 text-white" : "bg-sky-soft-50 text-accent-ink"
+                    active ? "bg-accent-surface-strong text-accent-strong" : "bg-sky-soft-50 text-accent-ink"
                   )}
                 >
                   {item.badge}
@@ -290,7 +290,7 @@ export function AppShell({
   return (
     <div className="flex min-h-screen bg-page">
       {/* Desktop Sidebar */}
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-66 flex-col border-r border-border bg-surface lg:flex">
+      <aside className="rf-neu-sidebar fixed inset-y-0 left-0 z-30 hidden w-66 flex-col border-r border-border bg-surface lg:flex">
         <div className="flex h-16 items-center justify-between border-b border-border px-5">
           <Link href="/" aria-label="RoomieFlow home">
             <RoomieFlowLogo variant="dark" size="md" />
@@ -304,7 +304,7 @@ export function AppShell({
             aria-expanded={roomDropdownOpen}
             aria-haspopup="menu"
             onClick={() => setRoomDropdownOpen((prev) => !prev)}
-            className="flex w-full items-center justify-between gap-2 rounded-xl border border-border bg-surface-muted px-3 py-2.5 text-left transition-colors hover:border-royal-500/60"
+            className="rf-neu-inset flex w-full items-center justify-between gap-2 rounded-xl border border-border bg-surface-muted px-3 py-2.5 text-left transition-colors hover:border-royal-500/60"
           >
             <div className="min-w-0">
               <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-500">
@@ -502,13 +502,13 @@ export function AppShell({
       {/* Main Content Area */}
       <div className="flex min-w-0 flex-1 flex-col lg:pl-66">
         {/* Top Bar */}
-        <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-3 border-b border-border bg-surface/95 px-4 backdrop-blur-md sm:px-6 lg:px-8">
+        <header className="rf-neu-topbar sticky top-0 z-20 flex h-16 items-center justify-between gap-3 border-b border-border bg-surface/95 px-4 backdrop-blur-md sm:px-6 lg:px-8">
           <div className="flex min-w-0 items-center gap-3">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
               aria-label="Open navigation menu"
-              className="flex h-9 w-9 items-center justify-center rounded-xl border border-border bg-surface text-ink-900 lg:hidden"
+              className="rf-neu-control flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-border bg-surface text-ink-900 lg:hidden"
             >
               <Menu className="h-5 w-5" />
             </button>
@@ -556,7 +556,7 @@ export function AppShell({
                   ? `Notifications (${unreadCount} unread)`
                   : "Notifications"
               }
-              className="relative flex h-9 w-9 items-center justify-center rounded-xl border border-border bg-surface text-ink-700 transition-colors hover:bg-surface-muted hover:text-navy-900"
+              className="rf-neu-control relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-border bg-surface text-ink-700 transition-colors hover:bg-surface-muted hover:text-navy-900"
             >
               <Bell className="h-4 w-4" />
               {unreadCount > 0 && (
@@ -648,7 +648,7 @@ export function AppShell({
       {/* Mobile Bottom Navigation */}
       <nav
         aria-label="Mobile quick navigation"
-        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-border bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md lg:hidden"
+        className="rf-neu-bottom-nav fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-border bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md lg:hidden"
       >
         {MOBILE_BOTTOM_NAV.map((item) => {
           const active = isActive(item.href);

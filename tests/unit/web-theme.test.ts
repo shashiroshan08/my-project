@@ -23,7 +23,7 @@ describe("runtime web theme", () => {
   it("keeps colors in non-inline theme tokens", () => {
     expect(css).toContain("@theme static");
     expect(css.slice(css.indexOf("@theme inline {"),css.indexOf(":root {"))).not.toContain("--color-");
-    expect(light.page).toBe("#f4f6fa");
+    expect(light.page).toBe("#e8edf4");
     expect(dark.page).not.toBe(light.page);
     expect(dark.surface).not.toBe(light.surface);
   });

@@ -20,11 +20,11 @@ export function EmptyState({
   return (
     <div
       className={cn(
-        "flex flex-col items-center justify-center rounded-2xl border border-dashed border-sky-soft-300 bg-sky-soft-50/50 px-6 py-12 text-center",
+        "rf-neu-inset flex flex-col items-center justify-center rounded-3xl border border-dashed border-sky-soft-300 bg-sky-soft-50/50 px-6 py-12 text-center",
         className
       )}
     >
-      <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-white text-royal-700 shadow-sm ring-1 ring-sky-soft-200">
+      <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-surface text-royal-700 rf-neu-control ring-1 ring-sky-soft-200">
         <Icon className="h-6 w-6" />
       </div>
       <h3 className="text-base font-bold text-navy-900">{title}</h3>

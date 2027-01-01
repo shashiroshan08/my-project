@@ -11,14 +11,14 @@ export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElemen
 
 const variantClasses: Record<ButtonVariant, string> = {
   primary:
-    "bg-royal-700 text-white hover:bg-royal-800 active:bg-royal-900 shadow-sm hover:shadow-[var(--shadow-glow-royal)]",
+    "rf-neu-action rf-neu-primary bg-royal-700 text-white hover:bg-royal-800 active:bg-royal-900 hover:shadow-[var(--shadow-glow-royal)]",
   secondary:
-    "bg-sky-soft-50 text-accent-strong hover:bg-accent-surface-strong border border-accent-border",
-  navy: "bg-navy-900 text-white hover:bg-navy-800 shadow-sm",
+    "rf-neu-control bg-sky-soft-50 text-accent-strong hover:bg-accent-surface-strong border border-accent-border",
+  navy: "rf-neu-action bg-navy-900 text-white hover:bg-navy-800",
   outline:
-    "bg-surface text-ink-900 border border-control-border hover:border-border-strong hover:bg-surface-muted",
+    "rf-neu-control bg-surface text-ink-900 border border-control-border hover:border-border-strong hover:bg-surface-muted",
   ghost: "bg-transparent text-ink-700 hover:bg-surface-subtle hover:text-ink-900",
-  danger: "bg-danger-50 text-danger-ink border border-danger-100 hover:bg-danger-100",
+  danger: "rf-neu-control bg-danger-50 text-danger-ink border border-danger-100 hover:bg-danger-100",
 };
 
 const sizeClasses: Record<ButtonSize, string> = {

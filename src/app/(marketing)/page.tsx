@@ -169,7 +169,7 @@ export default function LandingPage() {
 
           {/* Interactive-style Workspace Preview Card */}
           <div className="lg:col-span-6">
-            <div className="relative mx-auto max-w-lg rounded-3xl border border-sky-soft-300/20 bg-white/95 p-5 text-navy-900 shadow-[0_30px_70px_-20px_rgba(6,13,31,0.7)] sm:p-6">
+            <div className="rf-neu-preview relative mx-auto max-w-lg rounded-3xl border border-sky-soft-300/20 bg-surface p-5 text-navy-900 sm:p-6">
               <div className="flex items-center justify-between gap-3 border-b border-border pb-4">
                 <div>
                   <p className="text-[11px] font-bold uppercase tracking-wider text-royal-700">
@@ -234,7 +234,7 @@ export default function LandingPage() {
                 ].map((row) => (
                   <div
                     key={row.title}
-                    className="flex items-center justify-between gap-3 rounded-xl border border-border bg-surface-muted px-3.5 py-2.5"
+                    className="rf-neu-inset flex items-center justify-between gap-3 rounded-xl border border-border bg-surface-muted px-3.5 py-2.5"
                   >
                     <div className="min-w-0">
                       <p className="truncate text-sm font-semibold text-navy-900">{row.title}</p>
@@ -305,7 +305,7 @@ export default function LandingPage() {
             {MODULES.map((mod) => (
               <div
                 key={mod.title}
-                className="group rounded-2xl border border-border bg-white p-5 shadow-[var(--shadow-card)] transition-all duration-200 hover:-translate-y-0.5 hover:border-sky-soft-300 hover:shadow-[var(--shadow-elevated)]"
+                className="rf-neu-card group rounded-2xl border border-border bg-surface p-5 shadow-[var(--shadow-card)] transition-all duration-200 hover:-translate-y-0.5 hover:border-sky-soft-300 hover:shadow-[var(--shadow-elevated)]"
               >
                 <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-xl bg-sky-soft-50 text-royal-700 ring-1 ring-sky-soft-200 transition-colors group-hover:bg-royal-700 group-hover:text-white group-hover:ring-royal-700">
                   <mod.icon className="h-5 w-5" />
@@ -334,7 +334,7 @@ export default function LandingPage() {
             {STEPS.map((item) => (
               <div
                 key={item.step}
-                className="rounded-2xl border border-border bg-white p-6 shadow-[var(--shadow-card)]"
+                className="rf-neu-card rounded-2xl border border-border bg-surface p-6 shadow-[var(--shadow-card)]"
               >
                 <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-navy-900 font-mono text-sm font-bold text-sky-soft-200">
                   {item.step}
@@ -447,7 +447,7 @@ export default function LandingPage() {
               ].map((item) => (
                 <div
                   key={item.label}
-                  className="flex items-center gap-2.5 rounded-xl border border-border bg-surface-muted px-3.5 py-3 text-xs font-semibold text-navy-900"
+                  className="rf-neu-inset flex items-center gap-2.5 rounded-xl border border-border bg-surface-muted px-3.5 py-3 text-xs font-semibold text-navy-900"
                 >
                   <item.icon className="h-4 w-4 shrink-0 text-royal-700" />
                   {item.label}

@@ -24,13 +24,13 @@
   --color-sky-soft-50: #eff6ff;
 
   /* Neutrals */
-  --color-page: #f4f6fa;
-  --color-surface: #ffffff;
-  --color-surface-muted: #f8fafc;
-  --color-surface-subtle: #f1f5f9;
-  --color-border: #e6eaf1;
+  --color-page: #e8edf4;
+  --color-surface: #edf1f7;
+  --color-surface-muted: #e8edf4;
+  --color-surface-subtle: #dfe6ef;
+  --color-border: #d6dee9;
   --color-border-strong: #cbd5e1;
-  --color-control-border: #8291a5;
+  --color-control-border: #718197;
 
   --color-ink-900: #0f172a;
   --color-ink-700: #334155;
@@ -69,8 +69,8 @@
   --color-danger-50: #fef2f2;
 
   /* Shadows */
-  --shadow-card: 0 1px 2px 0 rgba(11, 21, 48, 0.04), 0 4px 12px -2px rgba(11, 21, 48, 0.05);
-  --shadow-elevated: 0 12px 32px -8px rgba(11, 21, 48, 0.14), 0 4px 10px -2px rgba(11, 21, 48, 0.06);
+  --shadow-card: var(--rf-raised);
+  --shadow-elevated: var(--rf-elevated);
   --shadow-glow-royal: 0 8px 24px -6px rgba(29, 78, 216, 0.45);
 }
 
@@ -82,6 +82,13 @@
 
 :root {
   color-scheme: light;
+  /* Paired shadows share one light direction, including raised/pressed states. */
+  --rf-raised: 7px 7px 17px #9baacb45, -7px -7px 17px #ffffffc7, inset 0 1px 0 #ffffffb3;
+  --rf-raised-small: 3px 3px 7px #9baacb55, -3px -3px 7px #ffffffc7, inset 0 1px 0 #ffffffb3;
+  --rf-elevated: 12px 14px 30px #8596b34d, -8px -8px 22px #ffffffd9;
+  --rf-inset: inset 3px 3px 7px #9baacb4d, inset -3px -3px 7px #ffffffd9;
+  --rf-solid: 3px 4px 9px #37549a38, inset 0 1px 1px #ffffff38, inset 0 -2px 3px #00000012;
+  --rf-solid-pressed: inset 3px 3px 7px #00000032, inset -2px -2px 5px #ffffff18;
 }
 
 html {
@@ -99,15 +106,16 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-/* Subtle dot pattern for hero and visual panels */
+/* Soft, sculpted navy surfaces for the landing and authentication panels. */
 .bg-navy-grid {
-  background-color: #0b1530;
+  background-color: #101e36;
   background-image:
-    radial-gradient(circle at 20% 20%, rgba(29, 78, 216, 0.34), transparent 45%),
-    radial-gradient(circle at 82% 18%, rgba(96, 165, 250, 0.18), transparent 38%),
-    linear-gradient(rgba(147, 197, 253, 0.05) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(147, 197, 253, 0.05) 1px, transparent 1px);
-  background-size: auto, auto, 40px 40px, 40px 40px;
+    radial-gradient(ellipse at 15% 6%, #253c66 0%, transparent 62%),
+    radial-gradient(ellipse at 95% 95%, #071021 0%, transparent 58%),
+    linear-gradient(145deg, #162944, #0c172a);
+  box-shadow: inset 0 2px 12px #00000040;
+  --rf-raised-small: 4px 4px 10px #060d1f99, -3px -3px 8px #41618b4d;
+  --rf-inset: inset 3px 3px 8px #0309148f, inset -3px -3px 8px #53698538;
 }
 
 .bg-light-grid {
@@ -150,13 +158,19 @@ aside.bg-navy-900 :focus-visible {
 /* App theme is scoped to signed-in surfaces; public marketing remains light. */
 .rf-app-theme[data-theme="dark"] {
   color-scheme: dark;
-  --color-page: #0a1220;
-  --color-surface: #14233a;
-  --color-surface-muted: #0d1728;
-  --color-surface-subtle: #1b2c46;
+  --rf-raised: 7px 7px 17px #0309148f, -6px -6px 16px #29395553, inset 0 1px 0 #53698538;
+  --rf-raised-small: 3px 3px 7px #03091499, -3px -3px 7px #30436066, inset 0 1px 0 #53698538;
+  --rf-elevated: 12px 14px 30px #030914a6, -7px -7px 22px #2939554d;
+  --rf-inset: inset 3px 3px 7px #0309148f, inset -3px -3px 7px #354a6466;
+  --rf-solid: 3px 4px 9px #0309148f, inset 0 1px 1px #ffffff38, inset 0 -2px 3px #00000025;
+  --rf-solid-pressed: inset 3px 3px 7px #0000004d, inset -2px -2px 5px #ffffff18;
+  --color-page: #101a2a;
+  --color-surface: #172438;
+  --color-surface-muted: #142033;
+  --color-surface-subtle: #1d3048;
   --color-border: #293c55;
   --color-border-strong: #455b76;
-  --color-control-border: #607895;
+  --color-control-border: #718eac;
   --color-ink-900: #f1f5ff;
   --color-ink-700: #d3def1;
   --color-ink-600: #b9c8dd;
@@ -182,8 +196,8 @@ aside.bg-navy-900 :focus-visible {
   --color-warning-100: #624619;
   --color-danger-50: #3b202b;
   --color-danger-100: #633343;
-  --shadow-card: 0 2px 10px rgba(0,0,0,.22);
-  --shadow-elevated: 0 12px 32px rgba(0,0,0,.35);
+  --shadow-card: var(--rf-raised);
+  --shadow-elevated: var(--rf-elevated);
 }
 /* Bridge legacy class names while existing screens gradually adopt semantic tokens.
    Solid navy/royal backgrounds and white-on-accent text retain their contrast. */
@@ -232,3 +246,53 @@ aside.bg-navy-900 :focus-visible {
   html { scroll-behavior: auto; }
   .rf-app-theme *, .rf-app-theme *::before, .rf-app-theme *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
 }
+
+/* Accessible soft UI: reserve depth for meaningful surfaces, not every label. */
+.rf-neu-card { border-radius: 1.5rem; }
+.rf-neu-raised { box-shadow: var(--rf-raised); }
+.rf-neu-control { box-shadow: var(--rf-raised-small); }
+.rf-neu-inset { box-shadow: var(--rf-inset); }
+.rf-neu-action { box-shadow: var(--rf-solid); }
+.rf-neu-action:active:not(:disabled):not([aria-disabled="true"]) { box-shadow: var(--rf-solid-pressed); }
+.rf-neu-control:active:not(:disabled):not([aria-disabled="true"]) { box-shadow: var(--rf-inset); }
+.rf-neu-control:disabled, .rf-neu-action:disabled { box-shadow: none; }
+.rf-neu-primary { background-image: linear-gradient(145deg, #ffffff0a, #00000012); }
+.rf-neu-input { box-shadow: var(--rf-inset); }
+.rf-neu-input:focus { box-shadow: var(--rf-inset), 0 0 0 2px #2563eb; }
+.rf-neu-input:disabled { box-shadow: none; }
+.rf-app-theme[data-theme="dark"] .rf-neu-input:focus { box-shadow: var(--rf-inset), 0 0 0 2px #93c5fd; }
+.rf-neu-sidebar, .rf-neu-topbar, .rf-neu-bottom-nav { box-shadow: var(--rf-raised-small); }
+.rf-neu-nav-active { box-shadow: var(--rf-inset); }
+.rf-neu-bottom-nav { border: 1px solid var(--color-border); border-radius: 1.25rem; }
+.rf-neu-bottom-nav [aria-current="page"] { background-color: var(--color-surface-subtle); color: var(--color-accent-ink); box-shadow: var(--rf-inset); }
+.rf-neu-bottom-nav :is(a,button) { border-radius: .9rem; margin: 0.25rem 0.12rem; min-width: 0; }
+.rf-neu-preview {
+  background-color: #edf1f7;
+  box-shadow: 13px 16px 30px #071021c9, -10px -10px 26px #415e854d, inset 0 1px 1px #ffffffa6;
+  --rf-raised: 7px 7px 17px #9baacb45, -7px -7px 17px #ffffffc7, inset 0 1px 0 #ffffffb3;
+  --rf-raised-small: 3px 3px 7px #9baacb55, -3px -3px 7px #ffffffc7, inset 0 1px 0 #ffffffb3;
+  --rf-inset: inset 3px 3px 7px #9baacb4d, inset -3px -3px 7px #ffffffd9;
+}
+.rf-neu-marketing > header { box-shadow: 0 4px 12px #07102144; }
+.rf-neu-marketing main :is(#features, #how-it-works, #india-ready, #security) { background-color: var(--color-page); }
+.rf-neu-marketing :is(#features, #how-it-works, #security) .bg-white { background-color: var(--color-surface); }
+.rf-app-theme textarea:not([disabled]) { box-shadow: var(--rf-inset); }
+.rf-app-theme textarea:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
+.rf-app-theme[data-theme="dark"] textarea:focus-visible { outline-color: #93c5fd; }
+@media (min-width: 1024px) {
+  .rf-neu-sidebar { top: .75rem; bottom: .75rem; left: .75rem; width: 15rem; border: 1px solid var(--color-border); border-radius: 1.5rem; }
+  .rf-neu-topbar { top: .75rem; margin: .75rem 1rem 0; border: 1px solid var(--color-border); border-radius: 1.25rem; }
+}
+@media (max-width: 1023px) {
+  .rf-neu-topbar { border-radius: 0 0 1rem 1rem; }
+  .rf-neu-bottom-nav { left: .5rem; right: .5rem; bottom: .4rem; }
+}
+@media (prefers-contrast: more) {
+  .rf-neu-card, .rf-neu-raised, .rf-neu-control, .rf-neu-sidebar, .rf-neu-topbar, .rf-neu-bottom-nav { border-color: var(--color-control-border); }
+  .rf-neu-bottom-nav [aria-current="page"], .rf-neu-nav-active { outline: 2px solid var(--color-accent-ink); outline-offset: -2px; }
+}
+@media (forced-colors: active) {
+  .rf-neu-nav-active, .rf-neu-bottom-nav [aria-current="page"] { outline: 2px solid Highlight; outline-offset: -2px; }
+  .rf-neu-input:focus, .rf-neu-action:focus-visible, .rf-neu-control:focus-visible { outline: 2px solid Highlight; outline-offset: 2px; }
+}
+.rf-app-theme [role="dialog"]:is(.bg-white,.bg-surface) { box-shadow: var(--rf-elevated), 0 16px 44px #03091438; }

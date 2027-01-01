@@ -10,7 +10,7 @@ export default function MarketingLayout({
   children: React.ReactNode;
 }) {
   return (
-    <div className="flex min-h-screen flex-col bg-white">
+    <div className="rf-neu-marketing flex min-h-screen flex-col bg-page">
       <header className="sticky top-0 z-40 border-b border-navy-800/40 bg-navy-900/95 backdrop-blur-md">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
           <Link href="/" className="shrink-0" aria-label="RoomieFlow home">
