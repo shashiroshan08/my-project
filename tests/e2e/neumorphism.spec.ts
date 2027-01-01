@@ -1,8 +1,17 @@
 import { expect, test, type Page } from "@playwright/test";
 
 async function noHorizontalOverflow(page: Page) {
-  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-  expect(overflow).toBeLessThanOrEqual(2);
+  const report = await page.evaluate(() => {
+    const width = window.innerWidth;
+    return {
+      width, overflow: document.documentElement.scrollWidth - width,
+      widest: [...document.querySelectorAll("body *")].map(el => ({ el, rect: el.getBoundingClientRect() }))
+        .filter(({rect}) => rect.right > width + 2 && rect.width > 0)
+        .sort((a,b) => b.rect.right - a.rect.right)
+        .slice(0,6).map(({el,rect}) => ({tag:el.tagName,cls:el.getAttribute("class")?.slice(0,130),right:Math.round(rect.right)})),
+    };
+  });
+  expect(report.overflow, JSON.stringify(report)).toBeLessThanOrEqual(2);
 }
 
 test.describe("Soft UI redesign on isolated RoomieFlow", () => {

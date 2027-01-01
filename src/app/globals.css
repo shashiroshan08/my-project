@@ -396,3 +396,16 @@ aside.bg-navy-900 :focus-visible {
   .rf-app-theme [role="dialog"] .rf-neu-input { min-height: 2.75rem; font-size: 1rem; }
   .rf-neu-topbar button:not(:disabled), .rf-neu-topbar a.rf-neu-control { min-height: 2.5rem; }
 }
+/* A scrollable chart should not enlarge the page's implicit grid tracks. */
+.rf-neu-dashboard, .rf-neu-dashboard .rf-neu-card, .rf-neu-dashboard > .grid > *,
+.rf-neu-dashboard .rf-neu-card > div { min-width: 0; }
+.rf-neu-dashboard .rf-neu-card { max-width: 100%; }
+.rf-neu-dashboard .rf-neu-card :is(h2,h3,p) { overflow-wrap: anywhere; }
+.rf-neu-dashboard .rf-neu-card > div:first-child.flex > div { min-width: 0; }
+@media (max-width: 1023px) {
+  .rf-neu-dashboard > div.grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 359px) {
+  .rf-neu-dashboard .rf-neu-card > div:first-child.flex { gap: .5rem; flex-wrap: wrap; }
+  .rf-neu-dashboard .rf-neu-card > div { padding-left: .85rem; padding-right: .85rem; }
+}
