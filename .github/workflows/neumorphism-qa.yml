@@ -1,7 +1,7 @@
 name: Website Neumorphism QA (isolated)
 on:
   push:
-    branches: ["feat/website-neumorphism"]
+    branches: ["feat/website-neumorphism", "feat/liquid-glass-comet"]
 permissions:
   contents: read
 jobs:
@@ -58,3 +58,4 @@ jobs:
           name: neumorphism-qa-screenshots
           path: test-results/
           retention-days: 7
+

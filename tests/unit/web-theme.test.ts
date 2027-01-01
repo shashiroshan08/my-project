@@ -54,3 +54,24 @@ describe("runtime web theme", () => {
     });
   }
 });
+
+
+describe("liquid navigation and comet cursor", () => {
+  it("keeps glass active state, opaque fallback and accessibility modes", () => {
+    const shell=readFileSync("src/components/layout/app-shell.tsx","utf8");
+    expect(shell).toContain("data-glass-index={mobileGlassIndex}");
+    expect(shell).toContain('aria-label="Mobile quick navigation"');
+    expect(css).toContain("backdrop-filter: blur(20px) saturate(165%)");
+    expect(css).toContain("background: var(--rf-glass-solid)");
+    expect(css).toContain(".rf-liquid-glass-nav::before { transition: none; }");
+  });
+  it("limits animation to desktop mouse and stops drawing when inactive", () => {
+    const cursor=readFileSync("src/components/layout/comet-cursor.tsx","utf8");
+    expect(cursor).toContain('event.pointerType !== "mouse"');
+    expect(cursor).toContain("prefers-reduced-motion: no-preference");
+    expect(cursor).toContain("MAX_POINTS = 22");
+    expect(cursor).toContain("cancelAnimationFrame(frame)");
+    expect(cursor).toContain('data-active="false"');
+    expect(css).toMatch(/\.rf-comet-cursor\s*\{[^}]*pointer-events:\s*none/);
+  });
+});

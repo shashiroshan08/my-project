@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { JetBrains_Mono, Plus_Jakarta_Sans } from "next/font/google";
+import { CometCursor } from "@/components/layout/comet-cursor";
 import { ZodCspInit } from "@/components/layout/zod-csp-init";
 import "./globals.css";
 
@@ -50,7 +51,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body className="min-h-full bg-surface-muted font-sans text-ink-900 selection:bg-sky-soft-100 selection:text-royal-900">
         <ZodCspInit />
         {children}
+        <CometCursor />
       </body>
     </html>
   );
 }
+

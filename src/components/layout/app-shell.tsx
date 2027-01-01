@@ -216,6 +216,9 @@ export function AppShell({
     return pathname === href || pathname.startsWith(`${href}/`);
   };
 
+  const mobileActiveIndex = MOBILE_BOTTOM_NAV.findIndex((item) => isActive(item.href) || (item.href === "/expenses" && pathname.startsWith("/expenses/")));
+  const mobileGlassIndex = mobileMenuOpen || mobileActiveIndex < 0 ? 4 : mobileActiveIndex;
+
   const handleSignOut = async () => {
     if (signingOut) return;
     setSigningOut(true);
@@ -291,7 +294,7 @@ export function AppShell({
   return (
     <div className="flex min-h-screen bg-page">
       {/* Desktop Sidebar */}
-      <aside className="rf-neu-sidebar fixed inset-y-0 left-0 z-30 hidden w-66 flex-col border-r border-border bg-surface lg:flex">
+      <aside className="rf-neu-sidebar rf-liquid-glass-sidebar fixed inset-y-0 left-0 z-30 hidden w-66 flex-col border-r border-border bg-surface lg:flex">
         <div className="flex h-16 items-center justify-between border-b border-border px-5">
           <Link href="/" aria-label="RoomieFlow home">
             <RoomieFlowLogo variant="dark" size="md" />
@@ -652,15 +655,17 @@ export function AppShell({
       {/* Mobile Bottom Navigation */}
       <nav
         aria-label="Mobile quick navigation"
-        className="rf-neu-bottom-nav fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-border bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md lg:hidden"
+        data-glass-index={mobileGlassIndex}
+        className="rf-neu-bottom-nav rf-liquid-glass-nav fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 lg:hidden"
       >
-        {MOBILE_BOTTOM_NAV.map((item) => {
-          const active = isActive(item.href);
+        {MOBILE_BOTTOM_NAV.map((item, index) => {
+          const active = index === mobileActiveIndex;
           return (
             <Link
               key={item.href}
               href={item.href}
               aria-current={active ? "page" : undefined}
+              data-glass-selected={index === mobileGlassIndex ? "true" : undefined}
               className={cn(
                 "flex flex-col items-center justify-center gap-1 py-2.5 text-[11px] font-semibold transition-colors",
                 active ? "text-royal-700" : "text-ink-500"
@@ -675,6 +680,7 @@ export function AppShell({
           type="button"
           aria-expanded={mobileMenuOpen}
           aria-label="More navigation options"
+          data-glass-selected={mobileGlassIndex === 4 ? "true" : undefined}
           onClick={() => setMobileMenuOpen(true)}
           className="flex flex-col items-center justify-center gap-1 py-2.5 text-[11px] font-semibold text-ink-500"
         >
@@ -696,3 +702,4 @@ export function AppShell({
     </div>
   );
 }
+

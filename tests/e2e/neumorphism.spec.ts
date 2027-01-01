@@ -23,6 +23,26 @@ test.describe("Soft UI redesign on isolated RoomieFlow", () => {
     await page.goto("/");
     await expect(page.locator(".rf-neu-preview")).toBeVisible();
     await expect(page.locator(".rf-neu-preview")).not.toHaveCSS("box-shadow", "none");
+    const cursor = page.locator(".rf-comet-cursor");
+    await expect(cursor).toHaveCSS("pointer-events","none");
+    await expect(cursor).toHaveAttribute("aria-hidden","true");
+    await page.mouse.move(650,180);
+    await page.mouse.move(900,250,{steps:12});
+    await expect(cursor).toHaveAttribute("data-active","true");
+    await page.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
+    expect(await cursor.evaluate(el => {
+      const canvas=el as HTMLCanvasElement;
+      const dpr=canvas.width/window.innerWidth;
+      const pixels=canvas.getContext("2d")?.getImageData(Math.round(900*dpr)-4,Math.round(250*dpr)-4,8,8).data;
+      return pixels ? [...pixels].some((value,index)=>index%4===3&&value>0) : false;
+    })).toBe(true);
+    await page.screenshot({style:"nextjs-portal { display:none !important; }",path:"test-results/liquid-comet-desktop.png"});
+    await expect(cursor).toHaveAttribute("data-active","false",{timeout:2000});
+    await page.emulateMedia({reducedMotion:"reduce"});
+    await expect(cursor).toBeHidden();
+    await page.mouse.move(470,300,{steps:4});
+    await expect(cursor).toHaveAttribute("data-active","false");
+    await page.emulateMedia({reducedMotion:"no-preference"});
     await noHorizontalOverflow(page);
     await page.screenshot({ style: "nextjs-portal { display: none !important; }", path: "test-results/neumorphism-landing-desktop.png" });
     await page.setViewportSize({ width: 390, height: 844 });
@@ -48,6 +68,20 @@ test.describe("Soft UI redesign on isolated RoomieFlow", () => {
     await noHorizontalOverflow(page);
   });
 
+  test("landing and auth: touch devices have no comet animation", async ({ browser }, testInfo) => {
+    const context=await browser.newContext({baseURL:testInfo.project.use.baseURL,viewport:{width:360,height:800},hasTouch:true,isMobile:true});
+    try {
+      const page=await context.newPage();
+      await page.goto("/");
+      const cursor=page.locator(".rf-comet-cursor");
+      await expect(cursor).toBeHidden();
+      await page.touchscreen.tap(150,220);
+      await expect(cursor).toHaveAttribute("data-active","false");
+      expect(await cursor.evaluate(el => (el as HTMLCanvasElement).width)).toBe(1);
+      await noHorizontalOverflow(page);
+    } finally { await context.close(); }
+  });
+
   test("real synthetic account, room, dashboard and navigation in both themes", async ({ page }, testInfo) => {
     test.setTimeout(180_000);
     expect(new URL(testInfo.project.use.baseURL!).hostname).toBe("127.0.0.1");
@@ -71,6 +105,7 @@ test.describe("Soft UI redesign on isolated RoomieFlow", () => {
     await page.goto("/dashboard");
     await expect(page.getByText("Your Net Balance", { exact: true })).toBeVisible();
     await expect(page.locator(".rf-neu-sidebar [aria-current=page]")).toHaveClass(/rf-neu-nav-active/);
+    await expect(page.locator(".rf-liquid-glass-sidebar")).not.toHaveCSS("backdrop-filter","none");
     const assistantLabel = page.locator(".rf-neu-sidebar a[href='/assistant'] .truncate");
     expect(await assistantLabel.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
     await expect(page.locator(".rf-neu-card").first()).not.toHaveCSS("box-shadow", "none");
@@ -112,10 +147,27 @@ test.describe("Soft UI redesign on isolated RoomieFlow", () => {
     expect(firstCard && secondCard && Math.abs(firstCard.y - secondCard.y) < 2 && secondCard.x > firstCard.x).toBe(true);
     await noHorizontalOverflow(page);
     await expect(page.getByRole("navigation", { name: "Mobile quick navigation" })).toBeVisible();
-    await expect(page.getByRole("navigation", { name: "Mobile quick navigation" }).locator("[aria-current=page]")).toHaveText("Home");
+    const glassNav=page.getByRole("navigation",{name:"Mobile quick navigation"});
+    await expect(glassNav.locator("[aria-current=page]")).toHaveText("Home");
+    await expect(glassNav).toHaveAttribute("data-glass-index","0");
+    await expect(glassNav).not.toHaveCSS("backdrop-filter","none");
+    for (const width of [320,360,390]) {
+      await page.setViewportSize({width,height:844});
+      const box=await glassNav.boundingBox();
+      expect(box && box.x>=0 && box.x+box.width<=width+1).toBe(true);
+      const keys=glassNav.locator(":scope > :is(a,button)");
+      await expect(keys).toHaveCount(5);
+      for(const key of await keys.all()) {
+        const rect=await key.boundingBox();
+        expect(rect && rect.height>=44 && rect.x>=0 && rect.x+rect.width<=width+1).toBe(true);
+      }
+      await noHorizontalOverflow(page);
+    }
     await page.screenshot({ style: "nextjs-portal { display: none !important; }", path: "test-results/neumorphism-dashboard-mobile-dark.png" });
     await page.getByRole("navigation", { name: "Mobile quick navigation" }).getByRole("link", { name: "Expenses" }).click();
     await expect(page.getByText("QA groceries", { exact: true })).toBeVisible();
+    await expect(glassNav).toHaveAttribute("data-glass-index","1");
+    await expect(glassNav.locator("[data-glass-selected=true]")).toHaveText("Expenses");
     await page.screenshot({ style: "nextjs-portal { display: none !important; }", path: "test-results/neumorphism-expenses-mobile-dark.png" });
     for (const route of ["/bills", "/chores", "/analytics", "/assistant", "/notifications", "/rooms", "/settings"]) {
       const response = await page.goto(route);
@@ -133,6 +185,15 @@ test.describe("Soft UI redesign on isolated RoomieFlow", () => {
     await expect(page.locator(".rf-app-theme")).toHaveAttribute("data-theme", "dark");
     await page.getByRole("button", { name: "Close navigation" }).click();
     await expect(page.getByRole("dialog", { name: "Navigation menu" })).toBeHidden();
+    await glassNav.getByRole("button", { name:"More navigation options" }).click();
+    await drawer.getByRole("button", { name:"Switch to light theme" }).click();
+    await page.getByRole("button", { name:"Close navigation" }).click();
+    await glassNav.getByRole("link", { name:"Home" }).click();
+    await expect(glassNav).toHaveAttribute("data-glass-index","0");
+    await page.screenshot({style:"nextjs-portal{display:none!important}",path:"test-results/liquid-glass-mobile-light.png"});
+    await glassNav.getByRole("button", { name:"More navigation options" }).click();
+    await drawer.getByRole("button", { name:"Switch to dark theme" }).click();
+    await page.getByRole("button", { name:"Close navigation" }).click();
     await page.goto("/chores");
     const taskTabs = page.getByRole("tablist", { name: "Task views" });
     await taskTabs.getByRole("tab", { name: /My Tasks/ }).click();
@@ -145,3 +206,4 @@ test.describe("Soft UI redesign on isolated RoomieFlow", () => {
     expect(errors).toEqual([]);
   });
 });
+
