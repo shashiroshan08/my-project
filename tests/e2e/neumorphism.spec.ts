@@ -188,8 +188,14 @@ test.describe("Soft UI redesign on isolated RoomieFlow", () => {
     await glassNav.getByRole("button", { name:"More navigation options" }).click();
     await drawer.getByRole("button", { name:"Switch to light theme" }).click();
     await page.getByRole("button", { name:"Close navigation" }).click();
-    await glassNav.getByRole("link", { name:"Home" }).click();
+    // The Next.js dev-only badge occupies the lower-left corner at 390px.
+    // Test the real Home click at a tablet width with mobile nav still active,
+    // then return to phone width for the screenshot and overflow checks.
+    await page.setViewportSize({width:768,height:844});
+    await glassNav.getByRole("link", { name:"Home" }).click({timeout:15000});
     await expect(glassNav).toHaveAttribute("data-glass-index","0");
+    await page.setViewportSize({width:390,height:844});
+    await noHorizontalOverflow(page);
     await page.screenshot({style:"nextjs-portal{display:none!important}",path:"test-results/liquid-glass-mobile-light.png"});
     await glassNav.getByRole("button", { name:"More navigation options" }).click();
     await drawer.getByRole("button", { name:"Switch to dark theme" }).click();
