@@ -249,13 +249,13 @@ export function AppShell({
               aria-current={active ? "page" : undefined}
               onClick={onNavigate}
               className={cn(
-                "group flex items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-sm font-semibold transition-all",
+                "group flex items-center justify-between gap-1.5 rounded-xl px-2.5 py-2.5 text-sm font-semibold transition-all",
                 active
                   ? "rf-neu-nav-active bg-surface-subtle text-accent-strong"
                   : "text-ink-700 hover:bg-surface-subtle hover:text-ink-900"
               )}
             >
-              <span className="flex min-w-0 items-center gap-3">
+              <span className="flex min-w-0 items-center gap-2.5">
                 <item.icon
                   className={cn(
                     "h-4 w-4 shrink-0",

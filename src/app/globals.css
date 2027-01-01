@@ -280,7 +280,7 @@ aside.bg-navy-900 :focus-visible {
 .rf-app-theme textarea:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
 .rf-app-theme[data-theme="dark"] textarea:focus-visible { outline-color: #93c5fd; }
 @media (min-width: 1024px) {
-  .rf-neu-sidebar { top: .75rem; bottom: .75rem; left: .75rem; width: 15rem; border: 1px solid var(--color-border); border-radius: 1.5rem; }
+  .rf-neu-sidebar { top: .75rem; bottom: .75rem; left: .75rem; width: 16rem; border: 1px solid var(--color-border); border-radius: 1.5rem; }
   .rf-neu-topbar { top: .75rem; margin: .75rem 1rem 0; border: 1px solid var(--color-border); border-radius: 1.25rem; }
 }
 @media (max-width: 1023px) {
