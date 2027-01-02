@@ -9,7 +9,7 @@ import {
   toActionResponse,
 } from "@/lib/api/v1";
 import { parseOptionalBillingMonth } from "@/lib/api/v1-core";
-import { getRoomBillsDTO } from "@/lib/dal/bills";
+import { getRoomBillsDTO, getRoomOpenBillCounts } from "@/lib/dal/bills";
 import { RATE_LIMIT_POLICIES } from "@/lib/security/rate-limit-core";
 import { createRecurringBillAction } from "@/features/bills/actions";
 import type { RecurringBillInput } from "@/features/bills/schemas";
@@ -47,7 +47,12 @@ export async function GET(
       return jsonError("Bills not found.", 404);
     }
 
-    return jsonOk({ bills });
+    // Only the dashboard requests the web-equivalent cross-month overview.
+    // Check membership and generate eligible current cycles first.
+    const openBillCounts = searchParams.get("overview") === "1"
+      ? await getRoomOpenBillCounts(member.membership.roomId)
+      : undefined;
+    return jsonOk({ bills, ...(openBillCounts ? { openBillCounts } : {}) });
   });
 }
 
